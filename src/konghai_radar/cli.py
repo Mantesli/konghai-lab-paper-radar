@@ -23,28 +23,27 @@ def _cmd_scan(args: argparse.Namespace) -> int:
     data_dir = Path(args.data_dir) if args.data_dir else None
     out_dir = Path(args.output_dir) if args.output_dir else _default_output_dir()
 
+    raw_payload = None
     if args.offline_fixture:
         raw_payload = json.loads(Path(args.offline_fixture).read_text(encoding="utf-8"))
-        with RadarStore(data_dir) as store:
-            index_payload = pipeline.build_index_from_radar_payload(
-                raw_payload,
-                store=store,
-                verify_limit=0 if args.no_network else args.verify_limit,
-                no_network=True if args.no_network else False,
-            )
-            store.save_snapshot(index_payload)
-    else:
-        tracks = [t.strip() for t in args.tracks.split(",") if t.strip()] if args.tracks else None
-        index_payload = pipeline.run_full_scan(
-            tracks=tracks,
-            window_months=args.window_months,
-            channel=args.channel,
-            budget_per_track=args.budget_per_track,
-            verify_limit=args.verify_limit,
-            no_network=args.no_network,
-            data_dir=data_dir,
-            as_of=args.as_of,
-        )
+        if not isinstance(raw_payload, dict):
+            raise ValueError("离线扫描夹具必须是 JSON 对象。")
+    tracks = [t.strip() for t in args.tracks.split(",") if t.strip()] if args.tracks else None
+    index_payload = pipeline.run_full_scan(
+        tracks=tracks,
+        window_months=args.window_months,
+        channel=args.channel,
+        budget_per_track=args.budget_per_track,
+        verify_limit=args.verify_limit,
+        no_network=args.no_network or raw_payload is not None,
+        data_dir=data_dir,
+        as_of=args.as_of,
+        radar_payload=raw_payload,
+        sync_awesome=args.sync_awesome,
+        awesome_limit_per_repo=args.awesome_limit_per_repo,
+        fetch_signals=args.fetch_signals,
+        github_repo_limit=args.github_repo_limit,
+    )
 
     build_info = site_builder.build_static_site(index_payload, output_dir=out_dir)
     print(
@@ -150,6 +149,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_scan.add_argument("--channel", default="all", choices=("all", "curated", "primary", "expanded", "breakthrough"))
     p_scan.add_argument("--budget-per-track", type=int, default=15, help="单赛道候选上限（默认 15）")
     p_scan.add_argument("--verify-limit", type=int, default=12, help="本轮增量四源会议核验预算上限（默认 12）")
+    awesome = p_scan.add_mutually_exclusive_group()
+    awesome.add_argument("--sync-awesome", dest="sync_awesome", action="store_true", help="同步 Awesome 仓库（默认开启）")
+    awesome.add_argument("--no-awesome", dest="sync_awesome", action="store_false", help="跳过 Awesome 仓库同步")
+    p_scan.add_argument("--awesome-limit-per-repo", type=int, default=12, help="每个 Awesome 仓库的论文同步上限（默认 12）")
+    p_scan.add_argument("--github-repo-limit", type=int, default=None, help="GitHub 仓库请求上限（有令牌默认 45，无令牌默认 18）")
+    p_scan.add_argument("--skip-signals", dest="fetch_signals", action="store_false", help="跳过 HF 与 GitHub 生态信号")
+    p_scan.set_defaults(sync_awesome=True, fetch_signals=True)
     p_scan.add_argument("--as-of", default=None, help="基准日期 YYYY-MM-DD")
     p_scan.add_argument("--offline-fixture", default=None, help="离线夹具 JSON 路径（用于无网测试）")
     p_scan.add_argument("--no-network", action="store_true", help="禁用网络请求")

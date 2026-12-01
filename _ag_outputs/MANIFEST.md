@@ -2,5 +2,5 @@
 
 | 阶段目录 / 路径 | 成果说明 | 更新时间 | 状态 |
 | :--- | :--- | :--- | :--- |
-| `stage01_plan/PLAN.md` | AGY × Codex 双闭环协同蓝图、Pilot 验收契约与 3 阶段里程碑（注：M2B 后因 `codex-worker` 持续 3m 超时，经用户特批由 AGY 接力收官） | 2026-12-01 | 已完成 |
-| `../../dist/index.html` | 基于 2026-09-01 至 2026-12-01 真实 4 赛道扫描构建的静态网页雷达（含 `dist/data/{index.json,index.js,curated.json,curated.csv,curated.bib}`） | 2026-12-01 | 已验收 |
+| `stage01_plan/PLAN.md` | AGY × Codex 双闭环协同蓝图（v1.0 核心引擎 + v2.0 双轨 Awesome 同步、生态信号、周报与极简空海 UI） | 2026-12-01 | 已完成 |
+| `../../dist/index.html` | V2 极简空海 8 视图静态网页雷达（121 篇已核验论文、55 篇代码仓、9/10 Awesome 仓库同步、HF 热议、GitHub Stars/7日升温基线与 80 周历史周报） | 2026-12-01 | 已验收 |

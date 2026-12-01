@@ -13,23 +13,38 @@
   <header class="topbar">
     <div class="topbar-inner">
       <a class="brand" href="./index.html">
-        <svg class="brand-mark" viewBox="0 0 40 40" fill="none" aria-hidden="true" focusable="false">
-          <rect width="40" height="40" rx="10" fill="currentColor"/>
-          <g stroke="#fff" stroke-width="1.2">
-            <circle cx="20" cy="20" r="12" opacity=".62"/>
-            <circle cx="20" cy="20" r="7.5" opacity=".45"/>
-            <path d="M8 20h24M20 8v24" opacity=".30"/>
-            <path d="M20 20l8.5-8.5" stroke-width="1.6" stroke-linecap="round"/>
+        <svg class="brand-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true" focusable="false">
+          <rect x=".5" y=".5" width="31" height="31" rx="9.5" fill="currentColor" fill-opacity=".08"
+                stroke="currentColor" stroke-opacity=".12"/>
+          <g stroke="currentColor" stroke-width="1.4" stroke-linecap="round">
+            <path d="M7.5 20.5a9 9 0 0 1 13-11.8M24.8 15.4a9 9 0 0 1-12.4 9"/>
+            <path d="M11.5 18.8a5 5 0 0 1 6.4-6.1m2.8 4.5a5 5 0 0 1-6.1 4" opacity=".58"/>
+            <path d="m16.2 16.8 7.7-7.7"/>
           </g>
-          <path d="M20 20V8a12 12 0 0 1 8.5 3.5Z" fill="#fff" opacity=".24"/>
-          <circle cx="20" cy="20" r="2" fill="#fff"/>
-          <circle cx="26.2" cy="25.6" r="1.7" fill="#a7f3d0"/>
+          <circle cx="16.2" cy="16.8" r="1.65" fill="currentColor"/>
+          <circle cx="23.9" cy="9.1" r="1.45" fill="var(--cyan, #0891B2)"/>
         </svg>
-        <span class="brand-copy">
-          <span class="brand-name">空海Lab · 论文检索雷达</span>
-          <span class="brand-subtitle">严谨多源 · 零评分</span>
-        </span>
+        <span class="brand-copy"><strong class="brand-name">空海Lab</strong><span class="brand-description"> · 论文检索雷达</span></span>
       </a>
+
+      <div class="primary-nav" role="tablist" aria-label="雷达主视图">
+        <button type="button" class="nav-tab is-active" id="tab-overview" role="tab" data-view="overview"
+                aria-controls="view-overview" aria-selected="true">首页</button>
+        <button type="button" class="nav-tab" id="tab-explore" role="tab" data-view="explore"
+                aria-controls="view-explore" aria-selected="false" tabindex="-1">检索</button>
+        <button type="button" class="nav-tab" id="tab-timeline" role="tab" data-view="timeline"
+                aria-controls="view-timeline" aria-selected="false" tabindex="-1">时间线</button>
+        <button type="button" class="nav-tab" id="tab-venues" role="tab" data-view="venues"
+                aria-controls="view-venues" aria-selected="false" tabindex="-1">会议</button>
+        <button type="button" class="nav-tab" id="tab-code" role="tab" data-view="code"
+                aria-controls="view-code" aria-selected="false" tabindex="-1">开源</button>
+        <button type="button" class="nav-tab" id="tab-weekly" role="tab" data-view="weekly"
+                aria-controls="view-weekly" aria-selected="false" tabindex="-1">周报</button>
+        <button type="button" class="nav-tab" id="tab-resources" role="tab" data-view="resources"
+                aria-controls="view-resources" aria-selected="false" tabindex="-1">资源</button>
+        <button type="button" class="nav-tab" id="tab-console" role="tab" data-view="console"
+                aria-controls="view-console" aria-selected="false" tabindex="-1">控制台</button>
+      </div>
 
       <div class="topbar-tools">
         <form id="global-search-form" class="global-search-form" role="search" aria-label="顶部快捷搜索">
@@ -38,8 +53,9 @@
                stroke-linecap="round" aria-hidden="true" focusable="false">
             <circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 4.5 4.5"/>
           </svg>
-          <input type="search" id="global-search" name="q" placeholder="搜索论文或术语" enterkeyhint="search">
-          <button type="submit" class="sr-only">搜索</button>
+          <input type="search" id="global-search" name="q" placeholder="搜索论文" enterkeyhint="search"
+                 aria-keyshortcuts="/">
+          <kbd aria-hidden="true">/</kbd>
         </form>
 
         <button type="button" id="theme-toggle" class="icon-button" aria-label="切换浅色或深色主题"
@@ -54,106 +70,59 @@
             <path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4m0-14.2-1.4 1.4M6.3 17.7l-1.4 1.4"/>
           </svg>
         </button>
-        <span id="api-status-badge" class="status-badge" data-status="offline" role="status">静态离线模式</span>
+        <span id="api-status-badge" class="status-badge" data-status="offline" role="status">离线</span>
       </div>
-    </div>
-
-    <div class="primary-nav" role="tablist" aria-label="雷达主视图">
-      <button type="button" class="nav-tab is-active" id="tab-overview" role="tab" data-view="overview"
-              aria-controls="view-overview" aria-selected="true">总览看板</button>
-      <button type="button" class="nav-tab" id="tab-explore" role="tab" data-view="explore"
-              aria-controls="view-explore" aria-selected="false" tabindex="-1">多维检索</button>
-      <button type="button" class="nav-tab" id="tab-timeline" role="tab" data-view="timeline"
-              aria-controls="view-timeline" aria-selected="false" tabindex="-1">按日时间线</button>
-      <button type="button" class="nav-tab" id="tab-venues" role="tab" data-view="venues"
-              aria-controls="view-venues" aria-selected="false" tabindex="-1">会议核验</button>
-      <button type="button" class="nav-tab" id="tab-code" role="tab" data-view="code"
-              aria-controls="view-code" aria-selected="false" tabindex="-1">代码开源</button>
-      <button type="button" class="nav-tab" id="tab-console" role="tab" data-view="console"
-              aria-controls="view-console" aria-selected="false" tabindex="-1">本地控制台</button>
     </div>
   </header>
 
-  <div class="rigor-strip">
-    <div class="rigor-inner">
-      <p class="rigor-rules">零学术评分 · 时间轴严格按首次公开日核验 · 作者自述不等于官方录用 · 公开链接不等于独立复现</p>
-      <dl class="meta-list">
-        <div><dt>数据时间窗</dt><dd id="meta-window">—</dd></div>
-        <div><dt>最近生成</dt><dd id="meta-generated">—</dd></div>
-      </dl>
-    </div>
-  </div>
-
   <main class="page-shell" id="main-content" tabindex="-1">
     <section class="view" id="view-overview" role="tabpanel" aria-labelledby="tab-overview" tabindex="0">
-      <header class="view-header">
-        <h1>总览看板</h1>
-        <p class="view-intro">追踪四大赛道的研究进展、官方发表证据与公开研究资源。</p>
+      <header class="hero-strip">
+        <div class="hero-heading">
+          <h1>论文雷达</h1>
+          <dl class="meta-list">
+            <div><dt>时间窗</dt><dd id="meta-window">—</dd></div>
+            <div><dt>更新</dt><dd id="meta-generated">—</dd></div>
+          </dl>
+        </div>
+        <div class="hero-metrics" id="kpi-grid" aria-label="数据概览" role="group"></div>
+        <button type="button" class="isolation-link" id="isolation-link" hidden>隔离区</button>
       </header>
 
-      <div class="kpi-grid" id="kpi-grid" aria-label="数据概览" role="group">
-        <article class="kpi-card"><p class="kpi-label">首次公开日已核验</p><p class="kpi-value">—</p></article>
-        <article class="kpi-card"><p class="kpi-label">近 7 天新增</p><p class="kpi-value">—</p></article>
-        <article class="kpi-card"><p class="kpi-label">近 30 天新增</p><p class="kpi-value">—</p></article>
-        <article class="kpi-card"><p class="kpi-label">近 90 天新增</p><p class="kpi-value">—</p></article>
-        <article class="kpi-card"><p class="kpi-label">跨赛道论文</p><p class="kpi-value">—</p></article>
-        <article class="kpi-card"><p class="kpi-label">官方核验录用</p><p class="kpi-value">—</p></article>
-        <article class="kpi-card"><p class="kpi-label">含代码或模型链接</p><p class="kpi-value">—</p></article>
-        <article class="kpi-card"><p class="kpi-label">日期未核验候选</p><p class="kpi-value">—</p></article>
-      </div>
-
-      <section class="panel" aria-labelledby="cross-track-title">
+      <section aria-labelledby="signals-title">
         <div class="section-heading">
-          <h2 class="section-title" id="cross-track-title">跨赛道交叉亮点</h2>
-          <span class="badge badge-cross">命中至少两个赛道</span>
+          <h2 class="section-title" id="signals-title">生态脉冲</h2>
         </div>
-        <div class="paper-list" id="cross-track-section">
-          <p class="empty-state">等待载入跨赛道论文。</p>
+        <div class="signal-deck" id="signals-deck">
+          <section class="signal-panel signal-hf" aria-labelledby="hf-trending-title">
+            <h3 class="signal-title" id="hf-trending-title"><span aria-hidden="true">▲</span> Hugging Face 热议</h3>
+            <div class="signal-list" id="hf-trending-list"></div>
+          </section>
+          <section class="signal-panel signal-rising" aria-labelledby="rising-repos-title">
+            <h3 class="signal-title" id="rising-repos-title"><span aria-hidden="true">↗</span> 本周升温</h3>
+            <div class="signal-list" id="rising-repos-list"></div>
+          </section>
+          <section class="signal-panel signal-top" aria-labelledby="top-repos-title">
+            <h3 class="signal-title" id="top-repos-title"><span aria-hidden="true">★</span> 最受关注的开源代码</h3>
+            <div class="signal-list" id="top-repos-list"></div>
+          </section>
         </div>
       </section>
 
-      <div class="overview-lead">
-        <section class="panel" aria-labelledby="tracks-title">
-          <div class="section-heading">
-            <h2 class="section-title" id="tracks-title">四大赛道</h2>
-          </div>
-          <div class="tracks-grid" id="tracks-grid">
-            <article class="track-card"><h3>世界模型</h3><p>World Models · JEPA</p></article>
-            <article class="track-card"><h3>后训练与递归自我改进</h3><p>Post-Training · RLVR · RSI</p></article>
-            <article class="track-card"><h3>多智能体协同</h3><p>Multi-Agent</p></article>
-            <article class="track-card"><h3>机器人与具身智能</h3><p>Robotics · Embodied AI</p></article>
-          </div>
-        </section>
+      <section aria-labelledby="tracks-title">
+        <div class="section-heading"><h2 class="section-title" id="tracks-title">四大赛道</h2></div>
+        <div class="tracks-grid" id="tracks-grid"></div>
+      </section>
 
-        <section class="panel" aria-labelledby="quick-tags-title">
-          <div class="section-heading">
-            <h2 class="section-title" id="quick-tags-title">方法与载体</h2>
-          </div>
-          <div class="tag-list" id="quick-tags">
-            <p class="empty-state">等待载入快捷筛选标签。</p>
-          </div>
-        </section>
-      </div>
+      <section id="cross-track-panel" aria-labelledby="cross-track-title" hidden>
+        <div class="section-heading"><h2 class="section-title" id="cross-track-title">跨赛道高亮</h2></div>
+        <div class="paper-list" id="cross-track-section"></div>
+      </section>
 
-      <div class="overview-charts" id="overview-charts">
-        <section class="panel chart-panel" aria-labelledby="overview-venues-title">
-          <div class="section-heading">
-            <h2 class="section-title" id="overview-venues-title">会议核验分布</h2>
-          </div>
-          <div id="overview-venue-bars"><p class="empty-state">等待载入会议统计。</p></div>
-        </section>
-        <section class="panel chart-panel" aria-labelledby="overview-code-title">
-          <div class="section-heading">
-            <h2 class="section-title" id="overview-code-title">开源状态分布</h2>
-          </div>
-          <div id="overview-code-bars"><p class="empty-state">等待载入开源统计。</p></div>
-        </section>
-      </div>
-
-      <section class="panel" aria-labelledby="latest-title">
+      <section aria-labelledby="latest-title">
         <div class="section-heading">
-          <h2 class="section-title" id="latest-title">最新已核验论文</h2>
-          <p class="section-note">按首次公开日倒序</p>
+          <h2 class="section-title" id="latest-title">最新收录论文</h2>
+          <p class="section-note">按首次公开日</p>
         </div>
         <div class="paper-list" id="latest-papers">
           <p class="empty-state">等待载入论文索引。</p>
@@ -163,16 +132,16 @@
 
     <section class="view" id="view-explore" role="tabpanel" aria-labelledby="tab-explore" tabindex="0" hidden>
       <header class="view-header">
-        <h1>多维检索</h1>
+        <h1>论文检索</h1>
       </header>
 
       <form id="explore-filters" class="panel filter-panel" aria-label="论文筛选">
         <div class="filter-grid">
           <div class="field field-wide">
-            <label for="f-q">论文关键词</label>
-            <input type="search" id="f-q" name="q" placeholder="标题、作者或研究术语" enterkeyhint="search"
+            <label for="f-q">关键词</label>
+            <input type="search" id="f-q" name="q" placeholder="标题、作者或中英术语" enterkeyhint="search"
                    aria-describedby="f-q-hint">
-            <p class="field-hint" id="f-q-hint">中英术语自动扩展，例如「世界模型」同时检索 World Model。</p>
+            <span class="sr-only" id="f-q-hint">中英文研究术语自动扩展</span>
           </div>
           <div class="field">
             <label for="f-track">一级赛道</label>
@@ -185,49 +154,13 @@
             </select>
           </div>
           <div class="field">
-            <label for="f-method">二级方法</label>
-            <select id="f-method" name="method">
-              <option value="">全部方法</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="f-carrier">载体形态</label>
-            <select id="f-carrier" name="carrier">
-              <option value="">全部载体</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="f-channel">机构发现通道</label>
-            <select id="f-channel" name="channel">
-              <option value="">全部通道</option>
-              <option value="primary">重点机构通道</option>
-              <option value="expanded">扩展机构通道</option>
-              <option value="breakthrough">开放发现通道</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="f-days">时间窗</label>
-            <select id="f-days" name="days">
-              <option value="">全部</option>
-              <option value="7">近7天</option>
-              <option value="30">近30天</option>
-              <option value="90">近90天</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="f-venue-tier">会议核验状态</label>
+            <label for="f-venue-tier">会议状态</label>
             <select id="f-venue-tier" name="venue_tier">
               <option value="">全部状态</option>
               <option value="official_verified">官方核验录用</option>
               <option value="under_review_or_withdrawn">OpenReview 在审/撤稿</option>
               <option value="unverified_claim">待官方核验线索</option>
               <option value="preprint">仅预印本</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="f-venue-series">官方会议系列</label>
-            <select id="f-venue-series" name="venue_series">
-              <option value="">全部系列</option>
             </select>
           </div>
           <div class="field">
@@ -241,10 +174,30 @@
               <option value="not_found">暂未发现开源链接</option>
             </select>
           </div>
-          <div class="field field-wide">
+          <div class="field">
+            <label for="f-days">时间窗</label>
+            <select id="f-days" name="days">
+              <option value="">全部日期</option>
+              <option value="7">近 7 天</option>
+              <option value="30">近 30 天</option>
+              <option value="90">近 90 天</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="f-origin">来源</label>
+            <select id="f-origin" name="discovery_origin">
+              <option value="all">全部来源</option>
+              <option value="radar_scan">雷达扫描</option>
+              <option value="awesome_sync">Awesome 同步</option>
+              <option value="radar_and_awesome">雷达与 Awesome</option>
+            </select>
+          </div>
+          <div class="field">
             <label for="f-sort">排序</label>
             <select id="f-sort" name="sort">
               <option value="first_public_date">首次公开日最新</option>
+              <option value="github_stars">GitHub Stars</option>
+              <option value="hf_upvotes">HF 热议</option>
               <option value="cross_track_count">跨赛道命中数</option>
               <option value="venue_tier">会议核验等级</option>
               <option value="institution_channel">机构发现通道</option>
@@ -253,10 +206,40 @@
         </div>
 
         <div class="filter-actions">
-          <label class="check-field">
-            <input type="checkbox" id="f-show-unverified" name="show_unverified" aria-controls="explore-isolation">
-            <span>查看日期未核验候选（隔离区）</span>
-          </label>
+          <details class="more-filters" id="more-filters">
+            <summary>更多筛选</summary>
+            <div class="advanced-grid">
+              <div class="field">
+                <label for="f-method">二级方法</label>
+                <select id="f-method" name="method"><option value="">全部方法</option></select>
+              </div>
+              <div class="field">
+                <label for="f-carrier">载体形态</label>
+                <select id="f-carrier" name="carrier"><option value="">全部载体</option></select>
+              </div>
+              <div class="field">
+                <label for="f-channel">机构发现通道</label>
+                <select id="f-channel" name="channel">
+                  <option value="">全部通道</option>
+                  <option value="primary">重点机构通道</option>
+                  <option value="expanded">扩展机构通道</option>
+                  <option value="breakthrough">开放发现通道</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="f-venue-series">官方会议系列</label>
+                <select id="f-venue-series" name="venue_series"><option value="">全部系列</option></select>
+              </div>
+              <div class="field">
+                <label for="f-awesome">Awesome 仓库</label>
+                <select id="f-awesome" name="awesome_source"><option value="">全部仓库</option></select>
+              </div>
+              <label class="check-field">
+                <input type="checkbox" id="f-show-unverified" name="show_unverified" aria-controls="explore-isolation">
+                <span>查看日期未核验候选（隔离区）</span>
+              </label>
+            </div>
+          </details>
           <button type="reset" class="button button-quiet" id="f-reset">重置筛选</button>
         </div>
       </form>
@@ -271,15 +254,13 @@
       </div>
       <div class="isolation-banner" id="explore-isolation" hidden>
         <strong>日期未核验候选 · 隔离区</strong>
-        <p>这些候选缺少已核验的首次公开日，排除在时间线和已核验论文统计之外。</p>
       </div>
       <div class="paper-list" id="explore-list"></div>
     </section>
 
     <section class="view" id="view-timeline" role="tabpanel" aria-labelledby="tab-timeline" tabindex="0" hidden>
       <header class="view-header">
-        <h1>按日时间线</h1>
-        <p class="view-intro">按已核验的首次公开日归组，最近日期在前。</p>
+        <h1>时间线</h1>
       </header>
       <form id="timeline-filters" class="panel filter-inline" aria-label="时间线筛选">
         <div class="field">
@@ -307,24 +288,16 @@
     <section class="view" id="view-venues" role="tabpanel" aria-labelledby="tab-venues" tabindex="0" hidden>
       <header class="view-header">
         <h1>会议核验</h1>
-        <p class="view-intro">按官方来源与发表分轨追踪录用及发表证据。</p>
       </header>
       <section class="panel chart-panel" aria-labelledby="venue-tier-title">
         <div class="section-heading">
           <h2 class="section-title" id="venue-tier-title">四级核验状态占比</h2>
         </div>
         <div id="venue-tier-bars"><p class="empty-state">等待载入会议统计。</p></div>
-        <div class="legend" role="group" aria-label="会议核验状态图例">
-          <span class="badge badge-official">官方核验录用</span>
-          <span class="badge badge-review">OpenReview 在审/撤稿</span>
-          <span class="badge badge-claim">待官方核验线索</span>
-          <span class="badge badge-preprint">仅预印本</span>
-        </div>
       </section>
       <section class="panel" aria-labelledby="official-venues-title">
         <div class="section-heading">
           <h2 class="section-title" id="official-venues-title">官方核验会议统计</h2>
-          <p class="section-note">按会议系列与发表分轨汇总</p>
         </div>
         <div class="table-scroll">
           <table aria-labelledby="official-venues-title">
@@ -342,7 +315,6 @@
           <h2 class="section-title" id="unverified-claims-title">待官方核验线索区</h2>
           <span class="badge badge-claim">作者自述 / S2 未核验</span>
         </div>
-        <p class="section-note">此区仅记录待核验线索，绝不计入官方录用。</p>
         <div class="paper-list" id="unverified-claims-list">
           <p class="empty-state">等待载入待核验线索。</p>
         </div>
@@ -351,22 +323,14 @@
 
     <section class="view" id="view-code" role="tabpanel" aria-labelledby="tab-code" tabindex="0" hidden>
       <header class="view-header">
-        <h1>代码开源</h1>
+        <h1>开源代码</h1>
       </header>
-      <p class="notice">零 GitHub API · 纯静态提取 · 公开链接 ≠ 独立复现</p>
       <div class="overview-charts">
         <section class="panel chart-panel" aria-labelledby="code-status-title">
           <div class="section-heading">
             <h2 class="section-title" id="code-status-title">五类开源状态分布</h2>
           </div>
           <div id="code-status-bars"><p class="empty-state">等待载入开源统计。</p></div>
-          <div class="legend" role="group" aria-label="开源状态图例">
-            <span class="badge badge-code">代码仓库</span>
-            <span class="badge badge-hf">模型 / 数据集 / Space</span>
-            <span class="badge badge-project">项目主页</span>
-            <span class="badge badge-soon">预告开源</span>
-            <span class="badge badge-none">暂无公开链接</span>
-          </div>
         </section>
         <section class="panel chart-panel" aria-labelledby="code-by-track-title">
           <div class="section-heading">
@@ -375,6 +339,10 @@
           <div id="code-by-track"><p class="empty-state">等待载入赛道统计。</p></div>
         </section>
       </div>
+      <section class="panel" aria-labelledby="code-repos-title">
+        <div class="section-heading"><h2 class="section-title" id="code-repos-title">仓库排行榜</h2></div>
+        <div id="code-repos-list"></div>
+      </section>
       <section class="panel" aria-labelledby="code-papers-title">
         <div class="section-heading">
           <h2 class="section-title" id="code-papers-title">论文资源清单</h2>
@@ -395,14 +363,39 @@
       </section>
     </section>
 
+    <section class="view" id="view-weekly" role="tabpanel" aria-labelledby="tab-weekly" tabindex="0" hidden>
+      <header class="view-header"><h1>论文周报</h1></header>
+      <div class="weekly-layout">
+        <nav class="weekly-nav" id="weekly-nav" aria-label="选择周报"></nav>
+        <div class="weekly-content" id="weekly-content"></div>
+      </div>
+    </section>
+
+    <section class="view" id="view-resources" role="tabpanel" aria-labelledby="tab-resources" tabindex="0" hidden>
+      <header class="view-header">
+        <h1>Awesome 精选仓库</h1>
+        <div class="field">
+          <label class="sr-only" for="resources-track">按赛道筛选仓库</label>
+          <select id="resources-track" name="track">
+            <option value="">全部赛道</option>
+            <option value="world_models">世界模型</option>
+            <option value="post_training_rsi">后训练与递归自我改进</option>
+            <option value="multi_agent">多智能体协同</option>
+            <option value="robot_ai">机器人与具身智能</option>
+          </select>
+        </div>
+      </header>
+      <div class="resources-grid" id="resources-list"></div>
+    </section>
+
     <section class="view" id="view-console" role="tabpanel" aria-labelledby="tab-console" tabindex="0" hidden>
       <header class="view-header">
         <h1>本地控制台</h1>
       </header>
       <div class="notice console-hint" id="console-static-hint">
-        <strong>静态离线模式</strong>
-        <p>连接本地 FastAPI 服务后可执行扫描和四源核验。以下为 CLI 完成后的启动命令示例。</p>
-        <pre><code>python -m konghai_radar.cli serve --host 127.0.0.1 --port 8000</code></pre>
+        <strong>启动本地服务</strong>
+        <pre><code>$env:PYTHONPATH="src"
+python -m konghai_radar.cli serve --host 127.0.0.1 --port 8000</code></pre>
       </div>
 
       <div class="console-grid">
@@ -432,7 +425,7 @@
               </div>
               <div class="field">
                 <label for="console-window-months">时间窗月数</label>
-                <input type="number" id="console-window-months" name="window_months" min="1" step="1" value="3" required>
+                <input type="number" id="console-window-months" name="window_months" min="1" max="24" step="1" value="3" required>
               </div>
               <div class="field">
                 <label for="console-channel">机构发现通道</label>
@@ -445,7 +438,17 @@
               </div>
               <div class="field">
                 <label for="console-verify-limit">增量四源核验上限</label>
-                <input type="number" id="console-verify-limit" name="verify_limit" min="0" step="1" value="12" required>
+                <input type="number" id="console-verify-limit" name="verify_limit" min="0" max="50" step="1" value="12" required>
+              </div>
+              <div class="check-options console-integrations">
+                <label class="check-field">
+                  <input type="checkbox" id="console-sync-awesome" name="sync_awesome" checked>
+                  同步 Awesome 精选仓库
+                </label>
+                <label class="check-field">
+                  <input type="checkbox" id="console-fetch-signals" name="fetch_signals" checked>
+                  拉取 HF 热议与 GitHub Stars
+                </label>
               </div>
               <div class="button-group console-actions">
                 <button type="submit" class="button button-primary" id="btn-run-scan">一键触发扫描</button>
@@ -474,7 +477,7 @@
 
   <footer class="footer">
     <div class="footer-inner">
-      <p>空海Lab · 论文检索雷达 · 基于 <code>ai-frontier-paper-scout</code> 只读引擎构建</p>
+      <p>空海Lab · 论文检索雷达</p>
       <nav class="footer-links" aria-label="静态导出直链">
         <a href="data/index.json" download>数据索引 JSON</a>
         <a href="data/curated.csv" download>CSV</a>

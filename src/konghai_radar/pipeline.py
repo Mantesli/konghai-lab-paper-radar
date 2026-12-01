@@ -10,7 +10,7 @@ import json
 from pathlib import Path
 import re
 
-from . import scout_bridge
+from . import awesome_sync, scout_bridge, signals
 from .code_analysis import analyze_open_source
 from .store import RadarStore, check_no_credentials
 from .taxonomy import classify_paper_tags, load_taxonomy
@@ -29,6 +29,13 @@ _WARNINGS = (
     "机构仅代表发现通道优先级，绝不代表学术质量加分。",
     "首次公开日期未核验的论文单独展示，不计入主时间线及聚合统计。",
     "公开代码/链接不等于可独立复现（只读静态解析，未克隆或运行第三方仓库）。",
+)
+_AWESOME_FIELDS = (
+    "work_id", "arxiv_id", "title", "authors", "abstract", "arxiv_categories", "author_claimed_note",
+    "journal_ref_note", "first_public_date", "date_status", "date_verified", "updated_date",
+    "source_uri", "preprint_uri", "open_access_pdf", "doi", "matched_tracks", "matched_track_labels",
+    "affiliations", "raw_affiliation_strings",
+    "awesome_sources", "extra_code_repos", "extra_project_pages",
 )
 
 
@@ -96,6 +103,24 @@ def _deduplicate_names(names):
     return list(unique.values())
 
 
+def _arxiv_id(raw_paper):
+    for record in (raw_paper, *_items(raw_paper.get("source_records"))):
+        if isinstance(record, Mapping) and (arxiv_id := _text(record.get("arxiv_id"))):
+            return re.sub(r"v\d+$", "", arxiv_id.lower().removeprefix("arxiv:").strip())
+    return None
+
+
+def _open_source(raw_paper):
+    extra_links = {
+        "code_repos": _names(raw_paper.get("extra_code_repos")),
+        "project_pages": _names(raw_paper.get("extra_project_pages")),
+    }
+    return analyze_open_source({
+        **raw_paper,
+        "source_records": [*_items(raw_paper.get("source_records")), extra_links],
+    })
+
+
 def _takeaway(config, work_id, arxiv_id):
     if arxiv_id:
         arxiv_id = re.sub(r"v\d+$", "", arxiv_id, flags=re.IGNORECASE)
@@ -129,7 +154,7 @@ def normalize_paper(raw_paper, taxonomy_cfg, takeaways_cfg, verification_result=
     def first_text(field):
         return next((value for record in records if (value := _text(record.get(field)))), None)
 
-    arxiv_id = first_text("arxiv_id")
+    arxiv_id = _arxiv_id(raw_paper)
     preprint_uri = first_text("preprint_uri") or next(
         (uri for record in records if record.get("source") == "arxiv" and (uri := _text(record.get("source_uri")))),
         None,
@@ -168,10 +193,12 @@ def normalize_paper(raw_paper, taxonomy_cfg, takeaways_cfg, verification_result=
         "matched_tracks": matched_tracks,
         "matched_track_labels": _names(raw_paper.get("matched_track_labels")) or matched_tracks.copy(),
         "cross_track_count": cross_track_count if type(cross_track_count) is int else len(matched_tracks),
+        "discovery_origin": _text(raw_paper.get("discovery_origin")) or "radar_scan",
+        "awesome_sources": _deduplicate_names(_names(raw_paper.get("awesome_sources"))),
         "risk_flags": _names(raw_paper.get("risk_flags")),
         "takeaway_zh": _takeaway(takeaways_cfg, work_id, arxiv_id),
         **_strip_score_fields(classify_paper_tags(raw_paper, taxonomy_cfg)),
-        "open_source": _strip_score_fields(analyze_open_source(raw_paper)),
+        "open_source": _open_source(raw_paper),
     }
     citation_count = raw_paper.get("citation_count")
     if type(citation_count) is int:
@@ -252,6 +279,105 @@ def _day(value):
     return None
 
 
+def _candidate_groups(candidates):
+    """Group records by either identifier, including records that connect two groups."""
+    groups = {}
+    aliases = {}
+    for index, candidate in enumerate(candidates):
+        raw, _, _ = candidate
+        keys = [
+            (field, value) for field, value in (("arxiv", _arxiv_id(raw)), ("work", _text(raw.get("work_id"))))
+            if value
+        ]
+        matches = sorted({aliases[key] for key in keys if key in aliases})
+        group_id = matches[0] if matches else index
+        entries, group_keys = groups.setdefault(group_id, ([], set()))
+        for other_id in matches[1:]:
+            other_entries, other_keys = groups.pop(other_id)
+            entries.extend(other_entries)
+            group_keys.update(other_keys)
+        entries.append(candidate)
+        group_keys.update(keys)
+        aliases.update(dict.fromkeys(group_keys, group_id))
+    return (entries for entries, _ in groups.values())
+
+
+def _merge_candidates(entries):
+    """Keep radar identifiers and aggregate track, link, and verified date evidence."""
+    canonical = entries[0][0]
+    if len(entries) == 1:
+        return canonical, entries[0][1]
+
+    tracks = {}
+    for raw, _, _ in entries:
+        labels = _names(raw.get("matched_track_labels"))
+        for index, track in enumerate(_names(raw.get("matched_tracks"))):
+            if track not in tracks or tracks[track] == track:
+                tracks[track] = labels[index] if index < len(labels) else track
+
+    merged = dict(canonical)
+    merged["arxiv_id"] = next((aid for raw, _, _ in entries if (aid := _arxiv_id(raw))), None)
+    if not merged.get("work_id"):
+        merged["work_id"] = next((raw["work_id"] for raw, _, _ in entries if raw.get("work_id")), None)
+    sources = {is_awesome for _, _, is_awesome in entries}
+    if sources == {False, True}:
+        merged["discovery_origin"] = "radar_and_awesome"
+    elif sources == {True}:
+        merged["discovery_origin"] = "awesome_sync"
+    verified_dates = [
+        (day, raw["first_public_date"]) for raw, verified, _ in entries
+        if verified and (day := _day(raw.get("first_public_date")))
+    ]
+    in_verified_bucket = any(verified for _, verified, _ in entries)
+    if verified_dates:
+        merged["first_public_date"] = min(verified_dates, key=lambda item: item[0])[1]
+        merged["date_status"] = "verified"
+    merged.update(
+        matched_tracks=list(tracks), matched_track_labels=list(tracks.values()), cross_track_count=len(tracks),
+    )
+    merged["source_records"] = [*_items(canonical.get("source_records"))]
+    for raw, _, _ in entries[1:]:
+        merged["source_records"].extend([raw, *_items(raw.get("source_records"))])
+    for field in ("awesome_sources", "extra_code_repos", "extra_project_pages"):
+        merged[field] = list(dict.fromkeys(name for raw, _, _ in entries for name in _names(raw.get(field))))
+    return merged, in_verified_bucket
+
+
+def _fuse_candidates(radar_payload, awesome_result, embedded_results):
+    candidates = [
+        (raw, verified, False)
+        for field, verified in (("all_candidates", True), ("all_date_unverified_candidates", False))
+        for raw in radar_payload.get(field) or []
+    ]
+    for raw in awesome_result.get("papers") or []:
+        # Awesome's venue evidence is limited to arXiv's author and journal notes.
+        paper = {key: raw[key] for key in _AWESOME_FIELDS if key in raw}
+        paper["discovery_origin"] = "awesome_sync"
+        verified = (
+            _day(paper.get("first_public_date")) is not None
+            and paper.get("date_verified") is not False
+            and paper.get("date_status") in (None, "verified")
+        )
+        candidates.append((paper, verified, True))
+
+    verified_papers, isolated_papers = [], []
+    for entries in _candidate_groups(candidates):
+        raw, verified = _merge_candidates(entries)
+        (verified_papers if verified else isolated_papers).append(raw)
+        work_id = _text(raw.get("work_id"))
+        result = embedded_results.get(work_id)
+        for record, _, is_awesome in entries:
+            other = embedded_results.get(_text(record.get("work_id")))
+            if not is_awesome and other and (
+                result is None
+                or (analyze_venue({}, other)["is_official_verified"] and not analyze_venue({}, result)["is_official_verified"])
+            ):
+                result = other
+        if work_id and result is not None:
+            embedded_results[work_id] = result
+    return verified_papers, isolated_papers
+
+
 def _sort_key(paper):
     first_public_date = _day(paper["first_public_date"])
     return (
@@ -329,13 +455,14 @@ def _aggregate(papers, date_unverified_count, end_date):
 def build_index_from_radar_payload(
     radar_payload, *, store=None, taxonomy_cfg=None, takeaways_cfg=None,
     verify_limit=0, verifier_fn=None, no_network=False, as_of=None,
+    awesome_result=None, hf_map=None, repo_stats_map=None,
 ) -> dict:
     """Build a frontend index with separate date-verified and isolated lists."""
     taxonomy_cfg = load_taxonomy() if taxonomy_cfg is None else taxonomy_cfg
     takeaways_cfg = load_takeaways() if takeaways_cfg is None else takeaways_cfg
-    embedded_results = radar_payload.get("venue_verifications") or {}
-    raw_verified = radar_payload.get("all_candidates") or []
-    raw_isolated = radar_payload.get("all_date_unverified_candidates") or []
+    awesome_result = awesome_result or {}
+    embedded_results = dict(radar_payload.get("venue_verifications") or {})
+    raw_verified, raw_isolated = _fuse_candidates(radar_payload, awesome_result, embedded_results)
 
     def normalize(raw_papers, date_verified):
         return [
@@ -370,13 +497,14 @@ def build_index_from_radar_payload(
     tracks = radar_payload.get("tracks_scanned") or radar_payload.get("tracks")
     if not tracks:
         tracks = [{"track_id": key, "label_zh": value.get("label_zh", key)} for key, value in tracks_by_id.items()]
-    if not tracks:
-        track_labels = {}
-        for paper in [*verified, *isolated]:
-            for i, track in enumerate(paper["matched_tracks"]):
+    tracks = list(tracks)
+    track_ids = {track.get("track_id") if isinstance(track, Mapping) else track for track in tracks}
+    for paper in [*verified, *isolated]:
+        for i, track in enumerate(paper["matched_tracks"]):
+            if track not in track_ids:
                 labels = paper["matched_track_labels"]
-                track_labels.setdefault(track, labels[i] if i < len(labels) else track)
-        tracks = [{"track_id": track, "label_zh": label} for track, label in track_labels.items()]
+                tracks.append({"track_id": track, "label_zh": labels[i] if i < len(labels) else track})
+                track_ids.add(track)
     source_status = radar_payload.get("source_status_by_track")
     if source_status is None:
         source_status = {track: info.get("source_status") or [] for track, info in tracks_by_id.items()}
@@ -399,22 +527,40 @@ def build_index_from_radar_payload(
         }),
         "source_status_by_track": _strip_score_fields(source_status),
         "quota_warnings": _strip_score_fields(radar_payload.get("quota_warnings") or []),
-        "warnings": list(dict.fromkeys([*_names(radar_payload.get("warnings")), *_WARNINGS])),
+        "warnings": list(dict.fromkeys([
+            *_names(radar_payload.get("warnings")), *_names(awesome_result.get("warnings")), *_WARNINGS,
+        ])),
         "verification_summary": verification_summary,
         "verified_papers": verified,
         "date_unverified_papers": isolated,
         "stats": _aggregate(verified, len(isolated), end_date),
+        "awesome_repositories": _strip_score_fields(awesome_result.get("repo_summaries") or []),
     }
     if data_origin := _text(radar_payload.get("data_origin")):
         payload["data_origin"] = data_origin
+    _attach_signals(payload, hf_map, repo_stats_map, end_date)
+    return payload
+
+
+def _attach_signals(payload, hf_map, repo_stats_map, as_of):
+    payload["signals"], payload["weekly_digests"] = signals.build_signals_and_weekly(
+        payload["verified_papers"], payload["awesome_repositories"],
+        hf_map=hf_map or {}, repo_stats_map=repo_stats_map or {}, as_of=as_of,
+    )
     assert_no_score_fields(payload)
     check_no_credentials(payload)
-    return payload
+
+
+def _github_repositories(payload):
+    urls = [row.get("url") or f"https://github.com/{row.get('repo', '')}" for row in payload["awesome_repositories"]]
+    urls.extend(url for paper in payload["verified_papers"] for url in paper["open_source"]["code_repos"])
+    return list(dict.fromkeys(slug for url in urls if (slug := signals.extract_github_repo_slug(url))))
 
 
 def run_full_scan(
     *, tracks=None, window_months=3, channel="all", budget_per_track=15, verify_limit=12,
     no_network=False, data_dir=None, as_of=None, radar_payload=None,
+    sync_awesome=True, awesome_limit_per_repo=12, fetch_signals=True, github_repo_limit=None,
 ) -> dict:
     """Run discovery, build the index, and persist the finished snapshot."""
     request = {
@@ -429,6 +575,12 @@ def run_full_scan(
         if radar_payload is None:
             radar_payload = scout_bridge.run_radar(request, data_dir=store.data_dir)
         radar_payload = {"channel": channel, **radar_payload}
+        awesome_result = None
+        if sync_awesome:
+            awesome_result = awesome_sync.sync_awesome_repositories(
+                awesome_sync.load_awesome_sources(), store=store, data_dir=store.data_dir,
+                no_network=no_network, limit_per_repo=awesome_limit_per_repo,
+            )
         payload = build_index_from_radar_payload(
             radar_payload,
             store=store,
@@ -436,6 +588,17 @@ def run_full_scan(
             verify_limit=verify_limit,
             no_network=no_network,
             as_of=as_of,
+            awesome_result=awesome_result,
         )
+        if fetch_signals:
+            signal_date = _day(as_of) or _day(payload["window"].get("end")) or _day(payload["generated_at"])
+            hf_map = signals.fetch_hf_daily_papers(store=store, no_network=no_network, as_of=signal_date)
+            repo_stats_map, github_status = signals.fetch_github_repo_stats(
+                _github_repositories(payload), store=store, no_network=no_network, limit=github_repo_limit,
+            )
+            payload["github_fetch_status"] = github_status
+            if github_status.get("rate_limited"):
+                payload["quota_warnings"].append("GitHub 仓库统计触发限流，本次剩余请求已跳过。")
+            _attach_signals(payload, hf_map, repo_stats_map, signal_date)
         store.save_snapshot(payload)
     return payload

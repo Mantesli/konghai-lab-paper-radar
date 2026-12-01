@@ -1,0 +1,85 @@
+{
+  "version": "1.0",
+  "repositories": [
+    {
+      "repo": "YanjieZe/awesome-humanoid-robot-learning",
+      "track_id": "robot_ai",
+      "label_zh": "人形机器人学习",
+      "description_zh": "汇集人形机器人运动控制、操作和全身技能学习相关论文与项目。",
+      "default_branches": ["main", "master"],
+      "enabled": true
+    },
+    {
+      "repo": "robotics-survey/Awesome-Robotics-Foundation-Models",
+      "track_id": "robot_ai",
+      "label_zh": "机器人基础模型",
+      "description_zh": "整理机器人基础模型及其在感知、规划和控制中的应用研究。",
+      "default_branches": ["main", "master"],
+      "enabled": true
+    },
+    {
+      "repo": "apexrl/awesome-rl-for-legged-locomotion",
+      "track_id": "robot_ai",
+      "label_zh": "腿式机器人运动强化学习",
+      "description_zh": "收录采用强化学习的腿式机器人运动控制与仿真到现实迁移论文。",
+      "default_branches": ["main", "master"],
+      "enabled": true
+    },
+    {
+      "repo": "aimarket/awesome-autonomous-drone-racing",
+      "track_id": "robot_ai",
+      "label_zh": "自主无人机竞速",
+      "description_zh": "整理自主无人机竞速中的视觉感知、轨迹规划与飞行控制研究。",
+      "default_branches": ["main", "master"],
+      "enabled": true
+    },
+    {
+      "repo": "leofan90/Awesome-World-Models",
+      "track_id": "world_models",
+      "label_zh": "世界模型论文目录",
+      "description_zh": "汇集世界模型的环境建模、动态预测及规划应用论文。",
+      "default_branches": ["main", "master"],
+      "enabled": true
+    },
+    {
+      "repo": "AbdelStark/awesome-jepa",
+      "track_id": "world_models",
+      "label_zh": "JEPA 研究资源",
+      "description_zh": "整理联合嵌入预测架构相关论文、实现与研究资源。",
+      "default_branches": ["main", "master"],
+      "enabled": true
+    },
+    {
+      "repo": "mbzuai-oryx/Awesome-LLM-Post-training",
+      "track_id": "post_training_rsi",
+      "label_zh": "大语言模型后训练",
+      "description_zh": "汇集大语言模型后训练、偏好优化、对齐与推理强化学习论文。",
+      "default_branches": ["main", "master"],
+      "enabled": true
+    },
+    {
+      "repo": "weitianxin/Awesome-Agentic-Reasoning",
+      "track_id": "post_training_rsi",
+      "label_zh": "智能体推理",
+      "description_zh": "整理智能体推理、规划、反思及能力演进方向的研究。",
+      "default_branches": ["main", "master"],
+      "enabled": true
+    },
+    {
+      "repo": "taichengguo/LLM_MultiAgents_Survey_Papers",
+      "track_id": "multi_agent",
+      "label_zh": "大语言模型多智能体综述论文",
+      "description_zh": "收录大语言模型多智能体系统的通信、协作、应用与评估研究。",
+      "default_branches": ["main", "master"],
+      "enabled": true
+    },
+    {
+      "repo": "VoltAgent/awesome-ai-agent-papers",
+      "track_id": "multi_agent",
+      "label_zh": "AI 智能体论文目录",
+      "description_zh": "汇集智能体的工具使用、任务规划与多智能体协同论文。",
+      "default_branches": ["main", "master"],
+      "enabled": true
+    }
+  ]
+}

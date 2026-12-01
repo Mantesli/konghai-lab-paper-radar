@@ -22,6 +22,8 @@ _CSV_FIELDS = (
     "matched_institutions", "venue_tier", "venue_name", "venue_track",
     "claimed_venue_hint", "open_source_status", "code_repos", "hf_resources",
     "project_pages", "arxiv_id", "doi", "source_uri", "takeaway_zh",
+    "discovery_origin", "awesome_sources", "hf_upvotes", "hf_url",
+    "max_github_stars", "max_stars_7d_gain", "repo_metrics",
 )
 _BIBTEX_ESCAPES = str.maketrans({
     "\\": r"{\textbackslash}", "{": r"{\textbraceleft}", "}": r"{\textbraceright}",
@@ -180,6 +182,7 @@ def _csv_row(paper: dict) -> dict:
     institution_info = institution if isinstance(institution, dict) else {}
     open_source = paper.get("open_source") or {}
     tracks = _values(paper.get("matched_tracks", paper.get("tracks")))
+    repo_metrics = open_source.get("repo_metrics")
     return {
         "work_id": paper.get("work_id"),
         "title": paper.get("title"),
@@ -206,6 +209,13 @@ def _csv_row(paper: dict) -> dict:
         "doi": paper.get("doi"),
         "source_uri": paper.get("source_uri"),
         "takeaway_zh": paper.get("takeaway_zh"),
+        "discovery_origin": paper.get("discovery_origin"),
+        "awesome_sources": "; ".join(_values(paper.get("awesome_sources"))),
+        "hf_upvotes": paper.get("hf_upvotes"),
+        "hf_url": paper.get("hf_url"),
+        "max_github_stars": open_source.get("max_github_stars"),
+        "max_stars_7d_gain": open_source.get("max_stars_7d_gain"),
+        "repo_metrics": json.dumps(repo_metrics, ensure_ascii=False, allow_nan=False) if repo_metrics else "",
     }
 
 
@@ -237,6 +247,9 @@ def write_data_bundle(index_payload: dict, data_dir: Path) -> dict[str, Path]:
     verified = index_payload.get("verified_papers") or []
     curated = {field: index_payload.get(field) for field in ("window", "generated_at", "brand")}
     curated["verified_papers"] = verified
+    for field in ("signals", "weekly_digests", "awesome_repositories"):
+        if field in index_payload:
+            curated[field] = index_payload[field]
 
     index_json = json.dumps(index_payload, ensure_ascii=False, allow_nan=False, indent=2)
     script_json = index_json.replace("</", r"<\/").replace("<!--", r"\u003c!--").translate(_SCRIPT_ESCAPES)

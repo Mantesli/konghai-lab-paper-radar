@@ -14,7 +14,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import pipeline, scout_bridge, site_builder
-from .store import RadarStore
+from .signals import build_weekly_digests
+from .store import RadarStore, check_no_credentials
 from .venue_analysis import analyze_venue
 
 
@@ -27,6 +28,10 @@ class ScanRequest(BaseModel):
     channel: str = Field(default="all")
     budget_per_track: int = Field(default=15, ge=1, le=60)
     verify_limit: int = Field(default=12, ge=0, le=50)
+    sync_awesome: bool = True
+    awesome_limit_per_repo: int = Field(default=12, ge=0)
+    fetch_signals: bool = True
+    github_repo_limit: int | None = Field(default=None, ge=0)
     no_network: bool = False
     as_of: str | None = None
 
@@ -45,14 +50,18 @@ class VerifyBatchRequest(BaseModel):
 
 
 def _load_current_index(data_dir: Path, dist_dir: Path) -> dict[str, Any] | None:
-    with RadarStore(data_dir) as store:
-        snap = store.load_latest_snapshot()
-        if snap is not None:
-            return snap
-    static_index = dist_dir / "data" / "index.json"
-    if static_index.is_file():
-        return json.loads(static_index.read_text(encoding="utf-8"))
-    return None
+    payload = None
+    if (data_dir / "radar.sqlite3").is_file():
+        with RadarStore(data_dir, read_only=True) as store:
+            payload = store.load_latest_snapshot()
+    if payload is None:
+        static_index = dist_dir / "data" / "index.json"
+        if static_index.is_file():
+            payload = json.loads(static_index.read_text(encoding="utf-8"))
+    if payload is not None:
+        pipeline.assert_no_score_fields(payload)
+        check_no_credentials(payload)
+    return payload
 
 
 def _recompute_index_stats(index_payload: dict[str, Any]) -> dict[str, Any]:
@@ -65,8 +74,10 @@ def _recompute_index_stats(index_payload: dict[str, Any]) -> dict[str, Any]:
         or datetime.now(UTC).date()
     )
     index_payload["stats"] = pipeline._aggregate(verified, len(isolated), end_date)
+    index_payload["weekly_digests"] = build_weekly_digests(verified)
     index_payload["generated_at"] = datetime.now(UTC).isoformat()
     pipeline.assert_no_score_fields(index_payload)
+    check_no_credentials(index_payload)
     return index_payload
 
 
@@ -105,6 +116,10 @@ def create_app(
             raise HTTPException(status_code=404, detail="尚未生成雷达索引，请先运行扫描或构建。")
         return payload
 
+    @app.get("/api/signals")
+    def get_signals() -> dict[str, Any]:
+        return get_index().get("signals") or {"hf_trending": [], "rising_repos": [], "top_repos": []}
+
     @app.post("/api/scan")
     def trigger_scan(req: ScanRequest) -> dict[str, Any]:
         try:
@@ -120,6 +135,10 @@ def create_app(
                     no_network=req.no_network,
                     data_dir=resolved_data_dir,
                     as_of=req.as_of,
+                    sync_awesome=req.sync_awesome,
+                    awesome_limit_per_repo=req.awesome_limit_per_repo,
+                    fetch_signals=req.fetch_signals,
+                    github_repo_limit=req.github_repo_limit,
                 )
             build_summary = site_builder.build_static_site(
                 index_payload,
@@ -175,6 +194,7 @@ def create_app(
             raise HTTPException(status_code=502, detail=f"四源会议核验失败: {exc}") from exc
 
         cleaned_result = pipeline._strip_score_fields(raw_result)
+        check_no_credentials(cleaned_result)
         venue_info = analyze_venue(target_paper or {}, cleaned_result)
 
         updated_index = None

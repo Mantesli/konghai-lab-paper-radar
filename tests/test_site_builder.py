@@ -90,3 +90,33 @@ def test_bibtex_and_csv_invariants():
         paper_to_bibtex(tampered)
     with pytest.raises((ValueError, AssertionError)):
         export_csv([tampered])
+
+
+def test_frontend_v2_view_contract():
+    frontend = Path(__file__).resolve().parents[1] / "frontend"
+    html = (frontend / "index.html").read_text(encoding="utf-8")
+    app = (frontend / "assets" / "app.js").read_text(encoding="utf-8")
+    removed_copy = (
+        "严谨多源 · 零评分",
+        "零学术评分 · 时间轴严格按首次公开日核验 · 作者自述不等于官方录用 · 公开链接不等于独立复现",
+        "零 GitHub API · 纯静态提取 · 公开链接 ≠ 独立复现",
+        "（零 GitHub API 静态提取）",
+    )
+    for filename, source in (("index.html", html), ("app.js", app)):
+        text = " ".join(source.split())
+        for phrase in removed_copy:
+            assert phrase not in text, f"{filename} contains removed copy: {phrase}"
+
+    for container_id in (
+        "view-weekly",
+        "weekly-nav",
+        "weekly-content",
+        "view-resources",
+        "resources-track",
+        "resources-list",
+        "signals-deck",
+        "hf-trending-list",
+        "rising-repos-list",
+        "top-repos-list",
+    ):
+        assert f'id="{container_id}"' in html, f"Missing frontend container: {container_id}"

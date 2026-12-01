@@ -180,3 +180,49 @@ E:\work\konghai-lab-paper-radar\
   - [ ] FastAPI 全端点 `TestClient` 集成测试通过；
   - [ ] CLI `build` / `scan --offline-fixture` / `verify` / `serve --help` 全部通过；
   - [ ] 完成后由 AGY 组织执行真实近 3 个月 4 赛道联网扫描并构建可打开的真实网页雷达，并用真实浏览器/HTTP 探测验收。
+
+
+---
+
+## 四、 V2 升级蓝图（双轨 Awesome 同步 + 生态信号 + 周报 + 极简空海 UI）
+
+- **蓝图版本**：`v2.0`
+- **执行方式**：直接通过 `codex.EXE exec`（保留用户 `ultra` 档位 + `-c mcp_servers.node_repl.enabled=false -c mcp_servers.cua_repl.enabled=false`）由 Codex 主力施工，AGY 本地三连审（`git diff` + `pytest` + 真实联网构建与 HTTP 探测）。
+
+### 4.1 V2 后端模块增量
+1. **`config/awesome_sources.json`** + **`src/konghai_radar/awesome_sync.py`**：
+   - 预置覆盖 4 大赛道的 10 个高质量 Awesome 论文仓库（含用户指定的 `YanjieZe/awesome-humanoid-robot-learning` 与 `robotics-survey/Awesome-Robotics-Foundation-Models`，以及 `apexrl/awesome-rl-for-legged-locomotion`、`aimarket/awesome-autonomous-drone-racing`、`leofan90/Awesome-World-Models`、`AbdelStark/awesome-jepa`、`mbzuai-oryx/Awesome-LLM-Post-training`、`weitianxin/Awesome-Agentic-Reasoning`、`taichengguo/LLM_MultiAgents_Survey_Papers`、`VoltAgent/awesome-ai-agent-papers`）。
+   - 只读拉取各仓库默认分支 `README.md`（支持 SQLite/文件缓存 TTL 与限流降级），解析 Markdown 列表与表格中的 `arXiv ID`、`GitHub 代码仓`、`项目主页`、`标题提示`与所属章节；
+   - 通过 `scout_bridge` / `ArxivSource.batch_lookup_by_ids` 按 50 篇/批（遵守 3.1s 间隔）批量核验真实 `first_public_date`、官方标题、作者与摘要；
+   - 双轨融合进雷达目录：
+     - 若论文已存在于多源雷达扫描结果中：**反向补齐其 `code_repos`、`project_pages` 及 `awesome_sources` 来源标签**；
+     - 若为 Awesome 独有条目（按配置上限收录近期或精选条目，如每个仓库取最新/含代码高价值条目并核验首公日）：标记 `discovery_origin: "awesome_sync"` 与 `awesome_sources`，同样接受二级规则打标、四级会议核验与零评分断言（绝不将 README 中的文字会议名直接判为官方录用！）。
+2. **`src/konghai_radar/signals.py`**：
+   - **Hugging Face Daily Papers 热议**：只读调用 `https://huggingface.co/api/daily_papers`（支持按日期回溯或近期全量，带本地缓存与网络异常降级），按规范化 `arxiv_id` 与收录论文关联，为论文附加 `hf_upvotes`、`hf_url`（注意：**绝不使用 `score`/`rating`/`stars` 等被禁键名！** 使用明确中立键名 `hf_upvotes`、`github_stars`、`stars_7d_gain`），产出 `signals.hf_trending`（按 `hf_upvotes` 降序）。
+   - **GitHub 仓库统计与本周升温**：只读调用 `https://api.github.com/repos/{owner}/{repo}`（自动读取 `GITHUB_TOKEN` 或 `GH_TOKEN` 环境变量作为 `Authorization: Bearer ...` 请求头，**严禁将 Token 写入数据库/日志/JSON**；遇 403/429 立即熔断并跳过剩余请求）；
+     - 持久化至 SQLite `repo_stats`（带 TTL）与 `repo_star_history(repo_full_name, recorded_date, github_stars)` 每日快照表；
+     - 计算 `stars_7d_gain`（对比 7 天前最近一次历史快照；首次扫描记为 `null` 并以 `is_baseline: true` 与 `pushed_at` 近期活跃度辅助排序展示，第二次及后续每日/每周同步自动产出精确 7 日增量）；
+     - 产出 `signals.rising_repos`（本周升温）与 `signals.top_repos`（最受关注的开源代码，含 `github_stars`、`stars_7d_gain`、`license`、`language`、`pushed_at`、关联论文 `work_id`/`title`），并为每篇论文的 `open_source` 补充 `repo_metrics`（每条含 `repo`, `url`, `github_stars`, `stars_7d_gain`, `license`, `language`, `pushed_at`）。
+     - **重要红线兼容**：`pipeline.FORBIDDEN_SCORE_KEYS` 仍禁用泛化的 `"score"`, `"rating"`, `"stars"`, `"academic_score"`, `"reading_score"`, `"relevance_score"`, `"personal_score"`, `"priority_signal"`，因此 GitHub 星标统一命名 **`github_stars`** 与 **`stars_7d_gain`**，HF 票数统一命名 **`hf_upvotes`**，与学术评分彻底隔离！
+   - **周报自动聚合 (`weekly_digests`)**：按已核验 `first_public_date` 归入 ISO 周次（`YYYY-WNN`，降序），每周统计：周起止日期、总论文数、官方录用数、含代码数、跨赛道数、各赛道计数、本周精选亮点（优先跨赛道 / HF 热议 / 高星开源 / 官方录用）与简明中文统计摘要。
+3. **CLI & FastAPI 扩展**：
+   - `cli.py scan` 新增 `--sync-awesome`（默认开启，可 `--no-awesome` 关闭）、`--awesome-limit-per-repo`（默认 12）、`--github-repo-limit`（有 Token 默认 45，无 Token 默认 18 防匿名限流）、`--skip-signals`；
+   - `api_server.py` `/api/scan` 同步支持 `sync_awesome`、`fetch_signals` 参数，新增 `/api/signals` 只读端点。
+
+### 4.2 V2 前端与极简空海 UI 升级规范
+1. **明确删除以下 4 处冗余标语**：
+   - 左上角 `严谨多源 · 零评分`
+   - 顶部 `.rigor-strip` 整句 `零学术评分 · 时间轴严格按首次公开日核验 · 作者自述不等于官方录用 · 公开链接不等于独立复现`（保留极简的时间窗与更新时间信息或自然融入 Hero 副信息）
+   - 代码页 `零 GitHub API · 纯静态提取 · 公开链接 ≠ 独立复现`
+   - 详情抽屉标题中的 `（零 GitHub API 静态提取）`
+2. **原创「空海 · 极简轻量」视觉语言**：
+   - 脱离厚重后台表单感与硬复刻布局，打造类似 Linear / Vercel / 瑞士学术期刊的轻盈留白质感；
+   - 配色：浅色模式采用微冷雪白纸面 `#FAFBFC` + 纯白发丝线卡片 `#FFFFFF`（`1px solid rgba(15,23,42,0.08)`）+ 空海深蓝/天青主色（`#0B63CE` / `#0891B2`）；深色模式采用深海夜色 `#070B14` + `#0F172A` 卡片 + 天光青 `#38BDF8`；
+   - 顶栏单行极致精简（约 56px）：几何空海雷达徽标 + `空海Lab · 论文检索雷达` + 轻量导航胶囊（`首页` / `检索` / `时间线` / `会议` / `开源` / `周报` / `资源` / `控制台`）+ 紧凑搜索框 + 主题切换 + 极简连接状态圆点；
+   - **首页原创结构**：
+     - 轻盈 Hero 摘要条（安静展示核心计数：收录论文、本周新增、官方录用、开源项目、最近更新）；
+     - **原创三栏生态信号 Bento**（微弧细顶边 + 克制配色，而非粗重边框）：`▲ Hugging Face 热议`、`↗ 本周升温`、`★ 最受关注的开源代码`（每项可点击直达论文详情抽屉或 GitHub 仓）；
+     - 跨赛道亮点 + 4 大赛道轻量卡片 + 最新论文流；
+   - **新增「周报」视图（`#view-weekly`）**：左侧/顶部周次胶囊列表（`2026-W48`, `2026-W47`...），主区展示当周统计概览、赛道分布与精选论文卡片；
+   - **新增「资源」视图（`#view-resources`）**：展示已同步的 4 大赛道 Awesome 仓库目录（名称、赛道、简介、同步论文数、GitHub Stars 与直达链接，点击仓库可直接筛选出该仓库同步的论文）；
+   - 多维检索支持新增「来源」筛选（全部 / 多源自动扫描 / Awesome 同步）与按 `GitHub Stars` / `HF 热议` 排序（客观社区信号，非学术评分），论文卡片简洁展示 `▲ N`（HF）与 `★ 1.2k` / `+N`（GitHub）。

@@ -1,40 +1,42 @@
 # 空海Lab · 论文检索雷达 (`konghai-lab-paper-radar`)
 
-仿照 [Embodied AI Radar](https://embodied-ai-radar.com/) 的多视图文献雷达交互形态，严格继承 `ai-frontier-paper-scout` 的学术严谨约束构建的混合形态网页文献雷达。
+极简轻量的多视图前沿论文与开源生态雷达，只读复用 `ai-frontier-paper-scout` 多源检索引擎与四源官方会议核验能力，并融合 4 大赛道高质量 Awesome 仓库同步、Hugging Face 热议、GitHub Stars / 7 日升温与自动周报。
 
-## 核心设计约束
+## 核心特性
 
-1. **零学术评分**：全站数据索引、卡片、统计与导出均不展示任何学术评分、星级或推荐分；排序仅依据首次公开日、跨赛道命中数、会议官方核验等级或机构发现通道优先级。
-2. **机构发现通道与质量解耦**：保留 `primary` / `expanded` / `breakthrough` 机构发现通道标签，明确声明仅作发现优先级，不对学术质量加分。
-3. **时间轴严格核验与隔离**：以 `earliest_verified_first_public_date` 作为默认时间轴与统计口径；缺乏首次公开日核验的候选严格隔离于独立隔离区，不混入默认最新论文流与主 KPI。
-4. **四级发表会议核验 + 增量缓存**：
-   - `official_verified`：仅 Crossref / OpenReview / DBLP 官方核验通过（严格排除 `CoRR`/arXiv 镜像）；
-   - `under_review_or_withdrawn`：OpenReview 在审或撤稿；
-   - `unverified_claim`：arXiv `comment` 作者自述或 Semantic Scholar 未核验线索（虚线独立提示，**绝不计入官方录用**）；
-   - `preprint`：仅预印本。
-5. **零 GitHub API 纯静态开源分析**：仅从摘要、注释及多源元数据只读正则提取 GitHub/GitLab/Gitee 代码仓、Hugging Face 模型/数据集/Space、项目主页及“预告开源”线索，严格不调用 GitHub API、不克隆运行第三方仓库，并声明“公开代码/链接不等于可独立复现”。
-6. **只读复用原 Skill**：通过 `scout_bridge.py` 只读加载 `ai-frontier-paper-scout` 检索与四源核验逻辑，零修改原 Skill 核心脚本与权重。
+1. **双轨论文检索与融合**：
+   - 复用 `ai-frontier-paper-scout`（arXiv + OpenAlex + Semantic Scholar + 可选 OpenReview）扫描 4 大核心赛道（世界模型与 JEPA、后训练/RLVR/RSI、多 Agent 协同、无人机/人形/四足+具身 AI）并识别跨赛道交叉亮点；
+   - 同步 10 个 4 赛道精选 Awesome GitHub 仓库（配置于 `config/awesome_sources.json`），批量通过 `export.arxiv.org` 核验真实首次公开日并反向补全官方代码仓库链接。
+2. **严谨的时间、会议与生态指标**：
+   - 时间轴以 `earliest_verified_first_public_date` 为准，缺失首次公开日核验的候选严格隔离；
+   - 四级发表会议核验（官方核验录用 / OpenReview 在审与撤稿 / 待核验线索 / 预印本），作者自述绝不混入官方录用；
+   - 接入 Hugging Face Daily Papers 近 14 天热议票数、GitHub 公开 API（支持免费环境变量 `GITHUB_TOKEN` 将限额从 60 提升至 5,000 次/小时，绝不落盘保存）统计总 Stars、License、活跃度与 7 日升温增量，并按 ISO 周次自动聚合周报。
+3. **空海极简 8 视图前端 & 混合部署**：
+   - 纯静态站点构建输出至 `dist/`（含 `file://` 离线兜底的 `dist/data/index.js`），可直接双击打开或部署至 GitHub Pages / EdgeOne；
+   - 内置轻量本地 FastAPI 服务（`konghai_radar.cli serve`），支持网页内一键触发扫描、单篇/批量实时四源会议核验与 JSON/CSV/BibTeX 导出。
 
 ## 快速上手
 
-### 1. 离线探针与测试
+### 1. 可选配置免费 GitHub Token（推荐，5,000 次/小时）
+```powershell
+setx GITHUB_TOKEN "你的GitHub个人只读Token"
+```
+> 只需 Public Repositories 只读权限；程序仅在运行时读取环境变量，严禁写入数据库或导出文件。
+
+### 2. 运行测试
 ```powershell
 $env:PYTHONPATH="src"
 python -m pytest tests/ -v
 ```
 
-### 2. 执行多赛道扫描并构建静态网页雷达（默认近 3 个月 4 赛道）
+### 3. 执行全量扫描与静态构建
 ```powershell
 $env:PYTHONPATH="src"
-python -m konghai_radar.cli scan --window-months 3 --budget-per-track 15 --verify-limit 12
+python -m konghai_radar.cli scan --window-months 3 --budget-per-track 20 --verify-limit 12 --awesome-limit-per-repo 12 --github-repo-limit 60
 ```
-构建产物输出到 `dist/`：
-- 可直接双击打开 `dist/index.html`（内置 `data/index.js` 离线兜底，无 `file://` CORS 报错）；
-- 也可将 `dist/` 直接部署至 GitHub Pages / EdgeOne 等任意静态托管平台。
-
-### 3. 启动轻量本地 FastAPI 服务（解锁页面内一键扫描与实时四源核验）
+构建完成后可直接双击打开 `dist/index.html`，或启动本地 FastAPI 服务：
 ```powershell
 $env:PYTHONPATH="src"
 python -m konghai_radar.cli serve --host 127.0.0.1 --port 8000
 ```
-浏览器访问 `http://127.0.0.1:8000/` 即可看到顶部自动切换为「本地服务已连接」，在「本地控制台」一键触发扫描/批量核验，或在论文详情抽屉单篇实时四源核验。
+浏览器访问 `http://127.0.0.1:8000/` 即可使用完整交互功能。

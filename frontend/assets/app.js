@@ -23,10 +23,10 @@
     breakthrough: "开放发现通道",
   };
   const TRACK_LABELS_DEFAULT = {
-    world_models: "世界模型与 JEPA",
-    post_training_rsi: "大模型后训练 / RLVR / RSI",
-    multi_agent: "多 Agent 协同",
-    robot_ai: "无人机 / 人形 / 机器狗 + AI/RL",
+    world_models: "世界模型",
+    post_training_rsi: "后训练与递归自我改进",
+    multi_agent: "多智能体协同",
+    robot_ai: "机器人与具身智能",
   };
   const VENUE_TRACK_LABELS = {
     main: "主会 Main",
@@ -37,6 +37,31 @@
     preprint: "预印本",
     unknown: "未分轨",
   };
+  const ORIGIN_LABELS = {
+    radar_scan: "雷达扫描",
+    awesome_sync: "Awesome 同步",
+    radar_and_awesome: "雷达与 Awesome",
+  };
+  const AWESOME_STATUS = {
+    ok: { label: "已同步", badge: "badge-official" },
+    partial: { label: "部分同步", badge: "badge-claim" },
+    unavailable: { label: "同步不可用", badge: "badge-claim" },
+  };
+  const DEFAULT_FILTERS = {
+    q: "",
+    track: "",
+    method: "",
+    carrier: "",
+    channel: "",
+    days: "",
+    venueTier: "",
+    venueSeries: "",
+    openSource: "",
+    origin: "all",
+    awesome: "",
+    sort: "first_public_date",
+    showUnverified: false,
+  };
 
   const state = {
     data: null,
@@ -44,26 +69,17 @@
     activeView: "overview",
     filteredExplore: [],
     currentDrawerPaper: null,
+    drawerTrigger: null,
     toastTimer: null,
-    filters: {
-      q: "",
-      track: "",
-      method: "",
-      carrier: "",
-      channel: "",
-      days: "",
-      venueTier: "",
-      venueSeries: "",
-      openSource: "",
-      sort: "first_public_date",
-      showUnverified: false,
-    },
+    filters: { ...DEFAULT_FILTERS },
     timeline: {
       track: "",
       officialOnly: false,
       codeOnly: false,
     },
     codeFilter: "",
+    selectedWeek: "",
+    resourcesTrack: "",
   };
 
   const $ = (id) => document.getElementById(id);
@@ -80,8 +96,49 @@
   function safeUrl(raw) {
     if (typeof raw !== "string") return null;
     const trimmed = raw.trim();
-    if (/^https?:\/\//i.test(trimmed)) return trimmed;
-    return null;
+    if (!/^https?:\/\//i.test(trimmed)) return null;
+    try {
+      const url = new URL(trimmed);
+      return ["http:", "https:"].includes(url.protocol) ? url.href : null;
+    } catch (_err) {
+      return null;
+    }
+  }
+
+  function externalLink(raw, label, className = "") {
+    const link = safeUrl(raw);
+    if (!link) return "";
+    return `<a class="${escapeHtml(className)}" href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer">${escapeHtml(label)}</a>`;
+  }
+
+  function paperLink(workId, title, className = "") {
+    if (!workId || !title) return "";
+    return `<button type="button" class="js-open-drawer ${escapeHtml(className)}" data-work-id="${escapeHtml(workId)}">${escapeHtml(title)}</button>`;
+  }
+
+  function metricValue(value) {
+    return Number.isFinite(value) ? value : null;
+  }
+
+  function formatStars(value) {
+    if (value < 1000) return String(value);
+    return `${Number((value / 1000).toFixed(1))}k`;
+  }
+
+  function formatDelta(value) {
+    return `${value >= 0 ? "+" : "−"}${Math.abs(value)}`;
+  }
+
+  function paperOrigin(paper) {
+    return paper.discovery_origin || ((paper.awesome_sources || []).length ? "awesome_sync" : "radar_scan");
+  }
+
+  function crossTrackCount(paper) {
+    return Math.max(metricValue(paper.cross_track_count) ?? 0, (paper.matched_tracks || []).length);
+  }
+
+  function isDateVerified(paper) {
+    return paper.date_verified_bucket ?? (paper.date_status !== "date_unverified" && parseIsoDate(paper.first_public_date) !== null);
   }
 
   function formatDateTime(iso) {
@@ -115,52 +172,28 @@
   }
 
   function expandQueryGroups(rawQuery, synonymsMap) {
-    const clean = String(rawQuery || "").trim();
+    const clean = String(rawQuery || "").trim().toLowerCase().replace(/\s+/g, " ");
     if (!clean) return [];
-    const synonyms = synonymsMap || {};
-    const dictKeys = Object.keys(synonyms).sort((a, b) => b.length - a.length);
-    const rawTokens = clean.split(/\s+/).filter(Boolean);
-    const groups = [];
-
-    for (const token of rawTokens) {
-      const lower = token.toLowerCase();
-      if (synonyms[token]) {
-        groups.push([lower, ...synonyms[token].map((s) => s.toLowerCase())]);
-        continue;
-      }
-      if (/[\u4e00-\u9fff]/.test(token)) {
-        let rest = token;
-        let matchedAny = false;
-        while (rest.length > 0) {
-          let hit = null;
-          for (const key of dictKeys) {
-            if (rest.startsWith(key)) {
-              hit = key;
-              break;
-            }
-          }
-          if (hit) {
-            matchedAny = true;
-            groups.push([hit.toLowerCase(), ...synonyms[hit].map((s) => s.toLowerCase())]);
-            rest = rest.slice(hit.length);
-          } else {
-            const nextIdx = dictKeys.reduce((best, key) => {
-              const idx = rest.indexOf(key);
-              return idx > 0 && idx < best ? idx : best;
-            }, rest.length);
-            const piece = rest.slice(0, nextIdx).trim();
-            if (piece) groups.push([piece.toLowerCase()]);
-            rest = rest.slice(nextIdx);
-          }
-        }
-        if (!matchedAny && groups.length === 0) {
-          groups.push([lower]);
-        }
-      } else {
-        groups.push([lower]);
+    const aliases = new Map();
+    for (const [term, synonyms] of Object.entries(synonymsMap || {})) {
+      if (!Array.isArray(synonyms)) continue;
+      const group = [term, ...synonyms].filter((s) => typeof s === "string")
+        .map((s) => s.trim().toLowerCase().replace(/\s+/g, " ")).filter(Boolean);
+      for (const alias of group) {
+        aliases.set(alias, [...new Set([...(aliases.get(alias) || []), ...group])]);
       }
     }
-    return groups;
+    const byLength = [...aliases.keys()].sort((a, b) => b.length - a.length);
+    const phrases = byLength.map((term) => {
+      const escaped = term.replace(/[.*+?^\${}()|[\]\\]/g, "\\$&");
+      const before = /^[a-z\d]/.test(term) ? "(?<![a-z\\d])" : "";
+      const after = /[a-z\d]$/.test(term) ? "(?![a-z\\d])" : "";
+      return before + escaped + after;
+    });
+    const pieces = phrases.length ? clean.split(new RegExp(`(${phrases.join("|")})`)) : [clean];
+    return pieces.flatMap((piece) => aliases.has(piece)
+      ? [aliases.get(piece)]
+      : piece.split(" ").filter(Boolean).map((word) => [word]));
   }
 
   function paperSearchBlob(paper) {
@@ -178,6 +211,7 @@
       ...(paper.affiliations || []),
       ...(paper.matched_tracks || []),
       ...(paper.matched_track_labels || []),
+      ...(paper.awesome_sources || []),
       ...(inst.matched_institutions || []),
       ...((paper.method_tags || []).flatMap((t) => [t.id, t.label_zh, ...(t.matched_terms || [])])),
       ...((paper.carrier_tags || []).flatMap((t) => [t.id, t.label_zh, ...(t.matched_terms || [])])),
@@ -186,7 +220,7 @@
       venue.claimed_venue_hint,
       venue.venue_tier_label_zh,
     ];
-    paper._searchBlob = parts.filter(Boolean).join(" \n ").toLowerCase();
+    paper._searchBlob = parts.filter(Boolean).join(" ").toLowerCase().replace(/\s+/g, " ");
     return paper._searchBlob;
   }
 
@@ -207,9 +241,15 @@
   function sortPapers(list, sortBy) {
     const arr = list.slice();
     arr.sort((a, b) => {
-      if (sortBy === "cross_track_count") {
-        const diff = (b.cross_track_count || 0) - (a.cross_track_count || 0);
-        if (diff !== 0) return diff;
+      if (sortBy === "github_stars" || sortBy === "hf_upvotes") {
+        const signal = sortBy === "github_stars"
+          ? (paper) => metricValue(paper.open_source?.max_github_stars) ?? -1
+          : (paper) => metricValue(paper.hf_upvotes) ?? -1;
+        const diff = signal(b) - signal(a);
+        if (diff) return diff;
+      } else if (sortBy === "cross_track_count") {
+        const diff = crossTrackCount(b) - crossTrackCount(a);
+        if (diff) return diff;
       } else if (sortBy === "venue_tier") {
         const ra = (VENUE_TIER_META[(a.venue || {}).venue_tier] || VENUE_TIER_META.preprint).rank;
         const rb = (VENUE_TIER_META[(b.venue || {}).venue_tier] || VENUE_TIER_META.preprint).rank;
@@ -222,7 +262,7 @@
       const da = parseIsoDate(a.first_public_date) ?? -Infinity;
       const db = parseIsoDate(b.first_public_date) ?? -Infinity;
       if (db !== da) return db - da;
-      const ct = (b.cross_track_count || 0) - (a.cross_track_count || 0);
+      const ct = crossTrackCount(b) - crossTrackCount(a);
       if (ct !== 0) return ct;
       return String(a.work_id || "").localeCompare(String(b.work_id || ""));
     });
@@ -252,6 +292,8 @@
       }
       const os = paper.open_source || {};
       if (f.openSource && os.status !== f.openSource) return false;
+      if (f.origin !== "all" && paperOrigin(paper) !== f.origin) return false;
+      if (f.awesome && !(paper.awesome_sources || []).includes(f.awesome)) return false;
       if (dayLimit > 0 && !f.showUnverified) {
         const pubMs = parseIsoDate(paper.first_public_date);
         if (pubMs === null) return false;
@@ -337,7 +379,8 @@
   }
 
   function csvCell(val) {
-    const str = String(val ?? "");
+    const raw = String(val ?? "");
+    const str = typeof val === "string" && /^\s*[=+\-@]/.test(raw) ? "'" + raw : raw;
     if (/[",\r\n]/.test(str)) return `"${str.replace(/"/g, '""')}"`;
     return str;
   }
@@ -349,6 +392,8 @@
       "matched_institutions", "venue_tier", "venue_name", "venue_track",
       "claimed_venue_hint", "open_source_status", "code_repos", "hf_resources",
       "project_pages", "arxiv_id", "doi", "source_uri", "takeaway_zh",
+      "discovery_origin", "awesome_sources", "hf_upvotes", "hf_url",
+      "max_github_stars", "max_stars_7d_gain", "repo_metrics",
     ];
     const rows = [cols.join(",")];
     for (const p of papers) {
@@ -379,6 +424,13 @@
         p.doi || "",
         p.source_uri || "",
         p.takeaway_zh || "",
+        paperOrigin(p),
+        (p.awesome_sources || []).join("; "),
+        p.hf_upvotes,
+        p.hf_url,
+        os.max_github_stars,
+        os.max_stars_7d_gain,
+        os.repo_metrics?.length ? JSON.stringify(os.repo_metrics) : "",
       ];
       rows.push(values.map(csvCell).join(","));
     }
@@ -427,88 +479,84 @@
             ? (info.project_pages || []).length
             : 0;
     const suffix = count > 1 ? ` (${count})` : "";
-    return `<span class="badge ${meta.cls}" title="${escapeHtml(info.reproducibility_disclaimer || "")}">${escapeHtml(meta.label + suffix)}</span>`;
+    return `<span class="badge ${meta.cls}">${escapeHtml(meta.label + suffix)}</span>`;
+  }
+
+  function renderSignalBadge(className, label, title = label) {
+    return `<span class="badge ${escapeHtml(className)}" title="${escapeHtml(title)}">${escapeHtml(label)}</span>`;
   }
 
   function renderPaperCard(paper) {
     const inst = paper.institution_channel || {};
     const os = paper.open_source || {};
     const authors = paper.authors || [];
-    const authorText = authors.length > 4
-      ? `${authors.slice(0, 4).join(", ")} 等 ${authors.length} 人`
-      : (authors.join(", ") || "作者未详");
-    const dateLabel = paper.date_verified_bucket
-      ? (paper.first_public_date || "未知日期")
-      : `日期未核验 (出版日: ${paper.publication_date || "—"})`;
-    const primaryUrl = safeUrl(paper.source_uri || paper.preprint_uri);
-    const pdfUrl = safeUrl(paper.open_access_pdf);
-    const codeUrl = safeUrl((os.code_repos || [])[0]);
-    const hfUrl = safeUrl(((os.hf_resources || [])[0] || {}).url);
-    const projectUrl = safeUrl((os.project_pages || [])[0]);
-
-    const summaryText = paper.takeaway_zh
-      ? paper.takeaway_zh
-      : (paper.abstract ? (paper.abstract.length > 210 ? paper.abstract.slice(0, 210) + "…" : paper.abstract) : "暂无摘要。");
-
-    const trackBadges = (paper.matched_tracks || [])
-      .map((tid) => `<span class="badge">${escapeHtml(getTrackLabel(tid))}</span>`)
-      .join("");
-    const secondaryBadges = [
-      ...(paper.method_tags || []).slice(0, 3).map((t) => `<span class="tag">${escapeHtml(t.label_zh)}</span>`),
-      ...(paper.carrier_tags || []).slice(0, 2).map((t) => `<span class="tag">${escapeHtml(t.label_zh)}</span>`),
-    ].join("");
-    const instText = (inst.matched_institutions || []).length
-      ? `${inst.label_zh || CHANNEL_LABELS[inst.channel] || ""} · ${inst.matched_institutions.slice(0, 2).join(" / ")}`
-      : (inst.label_zh || CHANNEL_LABELS[inst.channel] || "");
+    const authorText = authors.length > 3
+      ? `${authors.slice(0, 3).join(", ")} 等 ${authors.length} 人`
+      : authors.join(", ");
+    const affiliations = paper.affiliations?.length ? paper.affiliations : (inst.matched_institutions || []);
+    const credit = [authorText, affiliations.slice(0, 2).join(" / ")].filter(Boolean).join(" · ");
+    const date = isDateVerified(paper) && paper.first_public_date;
+    const stars = metricValue(os.max_github_stars);
+    const upvotes = metricValue(paper.hf_upvotes);
+    const trackCount = crossTrackCount(paper);
+    const tags = [
+      ...(paper.matched_tracks || []).map(getTrackLabel),
+      ...(paper.method_tags || []).slice(0, 1).map((tag) => tag.label_zh),
+    ].map((label) => `<span class="tag">${escapeHtml(label)}</span>`).join("");
+    const summary = paper.takeaway_zh || paper.abstract || "";
 
     return `
       <article class="paper-card" data-work-id="${escapeHtml(paper.work_id)}">
-        <div class="paper-badges">
-          ${paper.cross_track_count >= 2 ? `<span class="badge badge-cross">跨 ${paper.cross_track_count} 赛道亮点</span>` : ""}
-          ${renderVenueBadge(paper.venue)}
-          ${renderOpenSourceBadge(os)}
-          ${!paper.date_verified_bucket ? `<span class="badge badge-soon">日期未核验隔离区</span>` : ""}
+        <div class="paper-heading-meta">
+          <div class="paper-badges">
+            ${renderVenueBadge(paper.venue)}
+            ${os.status && os.status !== "not_found" ? renderOpenSourceBadge(os) : ""}
+            ${stars !== null ? renderSignalBadge("badge-star", `★ ${formatStars(stars)}`, `GitHub Stars ${stars}`) : ""}
+            ${upvotes !== null ? renderSignalBadge("badge-upvote", `▲ ${upvotes}`, `Hugging Face ${upvotes} 票`) : ""}
+          </div>
+          ${date ? `<time datetime="${escapeHtml(date)}">${escapeHtml(date)}</time>` : `<span class="badge badge-claim">日期未核验</span>`}
         </div>
         <h3 class="paper-title">
-          <a href="#paper-${encodeURIComponent(paper.work_id || "")}" class="js-open-drawer" data-work-id="${escapeHtml(paper.work_id)}">${escapeHtml(paper.title || "Untitled")}</a>
+          ${paperLink(paper.work_id, paper.title || "未命名论文") || escapeHtml(paper.title || "未命名论文")}
         </h3>
-        <div class="paper-meta">
-          <span>📅 ${escapeHtml(dateLabel)}</span>
-          ${paper.arxiv_id ? `<span>arXiv:${escapeHtml(paper.arxiv_id)}</span>` : ""}
-          ${instText ? `<span title="${escapeHtml(inst.non_scoring_note || "")}">🏛 ${escapeHtml(instText)}</span>` : ""}
+        <div class="paper-content">
+          ${credit ? `<p class="paper-meta" title="${escapeHtml(credit)}">${escapeHtml(credit)}</p>` : ""}
+          ${summary ? `<p class="paper-summary">${escapeHtml(summary)}</p>` : ""}
         </div>
-        <p class="paper-meta">${escapeHtml(authorText)}</p>
-        <p class="paper-summary">${paper.takeaway_zh ? "<strong>核心提炼：</strong>" : ""}${escapeHtml(summaryText)}</p>
-        <div class="paper-badges">
-          ${trackBadges}
-          ${secondaryBadges}
-        </div>
-        <div class="paper-actions">
-          <button type="button" class="button js-open-drawer" data-work-id="${escapeHtml(paper.work_id)}">详情与证据</button>
-          ${primaryUrl ? `<a class="button button-quiet" href="${escapeHtml(primaryUrl)}" target="_blank" rel="noopener noreferrer">原文</a>` : ""}
-          ${pdfUrl ? `<a class="button button-quiet" href="${escapeHtml(pdfUrl)}" target="_blank" rel="noopener noreferrer">PDF</a>` : ""}
-          ${codeUrl ? `<a class="button button-quiet" href="${escapeHtml(codeUrl)}" target="_blank" rel="noopener noreferrer">代码仓</a>` : ""}
-          ${hfUrl ? `<a class="button button-quiet" href="${escapeHtml(hfUrl)}" target="_blank" rel="noopener noreferrer">HuggingFace</a>` : ""}
-          ${projectUrl ? `<a class="button button-quiet" href="${escapeHtml(projectUrl)}" target="_blank" rel="noopener noreferrer">项目页</a>` : ""}
-          <button type="button" class="button button-quiet js-copy-bib" data-work-id="${escapeHtml(paper.work_id)}">复制 BibTeX</button>
+        <div class="paper-footer">
+          <div class="paper-badges">
+            ${trackCount >= 2 ? renderSignalBadge("badge-cross", `跨 ${trackCount} 赛道`) : ""}
+            ${tags}
+          </div>
+          <div class="paper-actions">
+            ${externalLink(paper.source_uri, "原文") || externalLink(paper.preprint_uri, "原文")}
+            ${paperLink(paper.work_id, "详情")}
+          </div>
         </div>
       </article>
     `;
   }
 
+  function percentage(value, total) {
+    return total > 0 ? Math.max(0, Math.min(100, Math.round(value * 100 / total))) : 0;
+  }
+
+  function renderBar(label, pct, color = "var(--accent)") {
+    return `<div class="bar-track" role="progressbar" aria-label="${escapeHtml(label)}" aria-valuenow="${escapeHtml(pct)}" aria-valuemin="0" aria-valuemax="100">
+      <span class="bar-fill" style="width:${escapeHtml(pct)}%;--bar-color:${escapeHtml(color)}"></span>
+    </div>`;
+  }
+
   function renderBarRows(items, total) {
     if (!items.length) return `<p class="empty-state">暂无统计数据。</p>`;
-    const denom = Math.max(total || 1, 1);
     return items
       .map((item) => {
-        const pct = Math.round((item.value / denom) * 100);
+        const pct = percentage(item.value, total);
         return `
           <div class="bar-row">
             <span class="bar-label">${escapeHtml(item.label)}</span>
-            <div class="bar-track" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100">
-              <span class="bar-fill" style="width:${pct}%;--bar-color:${item.color || "var(--accent)"}"></span>
-            </div>
-            <span class="bar-value">${item.value} (${pct}%)</span>
+            ${renderBar(item.label, pct, item.color)}
+            <span class="bar-value">${escapeHtml(item.value)} (${escapeHtml(pct)}%)</span>
           </div>
         `;
       })
@@ -525,7 +573,7 @@
   }
 
   function switchView(viewName, pushHash = true) {
-    const valid = ["overview", "explore", "timeline", "venues", "code", "console"];
+    const valid = ["overview", "explore", "timeline", "venues", "code", "weekly", "resources", "console"];
     const target = valid.includes(viewName) ? viewName : "overview";
     state.activeView = target;
 
@@ -540,27 +588,22 @@
     });
     if (pushHash && window.location.hash !== `#${target}`) {
       history.replaceState(null, "", `#${target}`);
+      window.scrollTo({ top: 0 });
     }
   }
 
   function jumpToExplore(overrides) {
-    Object.assign(state.filters, {
-      q: "",
-      track: "",
-      method: "",
-      carrier: "",
-      channel: "",
-      days: "",
-      venueTier: "",
-      venueSeries: "",
-      openSource: "",
-      sort: "first_public_date",
-      showUnverified: false,
-    }, overrides);
+    state.filters = { ...DEFAULT_FILTERS, ...overrides };
     syncFilterControls();
+    $("more-filters").open = Boolean(overrides.method || overrides.carrier || overrides.channel ||
+      overrides.venueSeries || overrides.awesome || overrides.showUnverified);
     renderExplore();
     switchView("explore");
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    $("f-q").focus();
+  }
+
+  function knownTracks() {
+    return state.data.tracks?.length ? state.data.tracks : Object.entries(TRACK_LABELS_DEFAULT).map(([track_id, label_zh]) => ({ track_id, label_zh }));
   }
 
   function syncFilterControls() {
@@ -574,6 +617,8 @@
     $("f-venue-tier").value = f.venueTier;
     $("f-venue-series").value = f.venueSeries;
     $("f-os").value = f.openSource;
+    $("f-origin").value = f.origin;
+    $("f-awesome").value = f.awesome;
     $("f-sort").value = f.sort;
     $("f-show-unverified").checked = Boolean(f.showUnverified);
   }
@@ -589,17 +634,18 @@
       const prev = sel.value;
       sel.innerHTML = `<option value="">${escapeHtml(defaultLabel)}</option>` +
         options.map((o) => `<option value="${escapeHtml(o.value)}">${escapeHtml(o.label)}</option>`).join("");
-      sel.value = prev;
+      sel.value = options.some((o) => o.value === prev) ? prev : "";
     };
 
-    const tracks = state.data.tracks || [];
+    const tracks = knownTracks();
     const trackOpts = tracks.map((t) => ({
       value: t.track_id,
-      label: `${t.label_zh} (${(stats.by_track || {})[t.track_id] || 0})`,
+      label: t.label_zh,
     }));
     if (trackOpts.length) {
       fillSelect("f-track", "全部赛道", trackOpts);
       fillSelect("timeline-track", "全部赛道", trackOpts);
+      fillSelect("resources-track", "全部赛道", trackOpts);
     }
 
     const methodCounts = stats.by_method_tag || {};
@@ -627,6 +673,18 @@
       .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
       .map(([series, cnt]) => ({ value: series, label: `${series} (${cnt})` }));
     fillSelect("f-venue-series", "全部官方核验系列", seriesOpts);
+    const repositories = new Set((state.data.awesome_repositories || []).map((r) => r.repo).filter(Boolean));
+    for (const paper of [...(state.data.verified_papers || []), ...(state.data.date_unverified_papers || [])]) {
+      for (const repo of paper.awesome_sources || []) repositories.add(repo);
+    }
+    fillSelect("f-awesome", "全部精选仓库", [...repositories].sort().map((repo) => ({ value: repo, label: repo })));
+    state.filters.awesome = $("f-awesome").value;
+    state.filters.venueSeries = $("f-venue-series").value;
+    state.filters.method = $("f-method").value;
+    state.filters.carrier = $("f-carrier").value;
+    state.filters.track = $("f-track").value;
+    state.timeline.track = $("timeline-track").value;
+    state.resourcesTrack = $("resources-track").value;
   }
 
   function renderMetaBar() {
@@ -639,103 +697,201 @@
   function renderOverview() {
     if (!state.data) return;
     const stats = state.data.stats || {};
-    const verified = state.data.verified_papers || [];
+    const verified = sortPapers(state.data.verified_papers || [], "first_public_date");
     const byTier = stats.by_venue_tier || {};
     const byOs = stats.by_open_source_status || {};
-    const officialCount = byTier.official_verified || 0;
-    const codeOrHfCount = (byOs.has_code || 0) + (byOs.weights_or_dataset_only || 0);
-
+    const crossPapers = verified.filter((p) => crossTrackCount(p) >= 2);
     const kpis = [
-      { label: "已核验首公开日", value: stats.total_verified || 0, action: () => jumpToExplore({}) },
-      { label: "近 7 天新增", value: stats.recent_7d_count || 0, action: () => jumpToExplore({ days: "7" }) },
-      { label: "近 30 天新增", value: stats.recent_30d_count || 0, action: () => jumpToExplore({ days: "30" }) },
-      { label: "近 90 天新增", value: stats.recent_90d_count || 0, action: () => jumpToExplore({ days: "90" }) },
-      { label: "跨赛道论文 (≥2)", value: stats.cross_track_count || 0, action: () => jumpToExplore({ sort: "cross_track_count" }) },
-      { label: "官方核验录用", value: officialCount, action: () => jumpToExplore({ venueTier: "official_verified" }) },
-      { label: "含代码或模型链接", value: codeOrHfCount, action: () => jumpToExplore({ openSource: "has_code" }) },
-      { label: "日期未核验 (隔离区)", value: stats.date_unverified_count || 0, action: () => jumpToExplore({ showUnverified: true }) },
+      { label: "收录论文", value: stats.total_verified ?? verified.length, filters: {} },
+      { label: "近 7 天", value: stats.recent_7d_count ?? 0, filters: { days: "7" } },
+      { label: "官方录用", value: byTier.official_verified ?? 0, filters: { venueTier: "official_verified" } },
+      { label: "开源项目", value: byOs.has_code ?? 0, filters: { openSource: "has_code" } },
+      { label: "跨赛道", value: stats.cross_track_count ?? crossPapers.length, filters: { sort: "cross_track_count" } },
     ];
 
     const kpiGrid = $("kpi-grid");
     kpiGrid.innerHTML = kpis
       .map((k, idx) => `
-        <article class="kpi-card" role="button" tabindex="0" data-kpi-idx="${idx}" style="cursor:pointer">
-          <p class="kpi-label">${escapeHtml(k.label)}</p>
-          <p class="kpi-value">${k.value}</p>
-        </article>
+        <button type="button" class="hero-metric" data-kpi-idx="${escapeHtml(idx)}">
+          <strong class="metric-value">${escapeHtml(k.value)}</strong>
+          <span class="metric-label">${escapeHtml(k.label)}</span>
+        </button>
       `)
       .join("");
     kpiGrid.querySelectorAll("[data-kpi-idx]").forEach((el) => {
-      const fn = kpis[Number(el.dataset.kpiIdx)].action;
-      el.addEventListener("click", fn);
-      el.addEventListener("keydown", (ev) => {
-        if (ev.key === "Enter" || ev.key === " ") {
-          ev.preventDefault();
-          fn();
-        }
-      });
+      el.addEventListener("click", () => jumpToExplore(kpis[Number(el.dataset.kpiIdx)].filters));
     });
+    const isolation = $("isolation-link");
+    const isolationCount = stats.date_unverified_count ?? (state.data.date_unverified_papers || []).length;
+    isolation.textContent = `隔离区（${isolationCount}）`;
+    isolation.hidden = false;
 
-    const crossPapers = verified.filter((p) => (p.cross_track_count || 0) >= 2).slice(0, 6);
-    $("cross-track-section").innerHTML = crossPapers.length
-      ? crossPapers.map(renderPaperCard).join("")
-      : `<p class="empty-state">当前时间窗内暂未命中跨双赛道论文。</p>`;
+    $("cross-track-panel").hidden = !crossPapers.length;
+    $("cross-track-section").innerHTML = crossPapers.slice(0, 4).map(renderPaperCard).join("");
 
-    const tracks = state.data.tracks || [];
     const osByTrack = stats.open_source_by_track || {};
-    $("tracks-grid").innerHTML = tracks
+    $("tracks-grid").innerHTML = knownTracks()
       .map((t) => {
-        const cnt = (stats.by_track || {})[t.track_id] || 0;
-        const tOs = osByTrack[t.track_id] || {};
-        const codeCnt = (tOs.has_code || 0) + (tOs.weights_or_dataset_only || 0);
+        const cnt = stats.by_track?.[t.track_id] ?? 0;
+        const codeCnt = osByTrack[t.track_id]?.has_code ?? 0;
+        const pct = percentage(codeCnt, cnt);
         return `
-          <article class="track-card js-jump-track" data-track="${escapeHtml(t.track_id)}" role="button" tabindex="0" style="cursor:pointer">
-            <h3>${escapeHtml(t.label_zh)}</h3>
-            <p>已核验 <strong>${cnt}</strong> 篇 · 代码/模型 <strong>${codeCnt}</strong> 篇</p>
-          </article>
+          <button type="button" class="track-card js-jump-track" data-track="${escapeHtml(t.track_id)}">
+            <span class="track-title">${escapeHtml(t.label_zh)}</span>
+            <span class="track-count">${escapeHtml(cnt)} 篇论文</span>
+            <span class="track-coverage">代码覆盖 ${escapeHtml(pct)}%</span>
+            <span class="bar-track" aria-hidden="true"><span class="bar-fill" style="width:${escapeHtml(pct)}%"></span></span>
+          </button>
         `;
       })
-      .join("") || `<p class="empty-state">暂无赛道配置。</p>`;
-
-    const taxonomy = state.data.taxonomy || {};
-    const mCounts = stats.by_method_tag || {};
-    const cCounts = stats.by_carrier_tag || {};
-    const tagButtons = [
-      ...(taxonomy.method_tags || [])
-        .filter((t) => (mCounts[t.id] || 0) > 0)
-        .sort((a, b) => (mCounts[b.id] || 0) - (mCounts[a.id] || 0))
-        .map((t) => `<button type="button" class="tag js-jump-method" data-id="${escapeHtml(t.id)}">${escapeHtml(t.label_zh)} (${mCounts[t.id]})</button>`),
-      ...(taxonomy.carrier_tags || [])
-        .filter((t) => (cCounts[t.id] || 0) > 0)
-        .sort((a, b) => (cCounts[b.id] || 0) - (cCounts[a.id] || 0))
-        .map((t) => `<button type="button" class="tag js-jump-carrier" data-id="${escapeHtml(t.id)}">${escapeHtml(t.label_zh)} (${cCounts[t.id]})</button>`),
-    ];
-    $("quick-tags").innerHTML = tagButtons.length
-      ? tagButtons.join("")
-      : `<p class="empty-state">暂无命中二级标签。</p>`;
-
-    const total = stats.total_verified || 0;
-    $("overview-venue-bars").innerHTML = renderBarRows(
-      Object.entries(VENUE_TIER_META).map(([key, meta]) => ({
-        label: meta.label,
-        value: byTier[key] || 0,
-        color: meta.bar,
-      })),
-      total
-    );
-    $("overview-code-bars").innerHTML = renderBarRows(
-      Object.entries(OS_STATUS_META).map(([key, meta]) => ({
-        label: meta.label,
-        value: byOs[key] || 0,
-        color: meta.bar,
-      })),
-      total
-    );
+      .join("");
 
     const latest = verified.slice(0, 12);
     $("latest-papers").innerHTML = latest.length
       ? latest.map(renderPaperCard).join("")
       : `<p class="empty-state">暂无已核验论文。</p>`;
+    renderSignals();
+  }
+
+  function repoUrl(repo) {
+    if (repo.url) return repo.url;
+    if (/^[a-z\d_.-]+\/[a-z\d_.-]+$/i.test(repo.repo || "")) return `https://github.com/${repo.repo}`;
+    return "";
+  }
+
+  function renderRepoMeta(repo, { details = false, baseline = false } = {}) {
+    const stars = metricValue(repo.github_stars);
+    const gain = metricValue(repo.stars_7d_gain);
+    const active = baseline && gain === null && (repo.is_baseline === true || repo.has_7d_delta === false);
+    return [
+      stars !== null ? renderSignalBadge("badge-star", `★ ${formatStars(stars)}${active ? " · 活跃" : ""}`, `GitHub Stars ${stars}`) : "",
+      gain !== null ? renderSignalBadge("badge-rising", formatDelta(gain), `7 日 Stars 变化 ${formatDelta(gain)}`) : "",
+      (!baseline || details) && repo.license ? renderSignalBadge("badge-license", repo.license) : "",
+      details && repo.language ? renderSignalBadge("badge-license", repo.language, `主要语言 ${repo.language}`) : "",
+      details && repo.pushed_at ? `<span class="repo-updated">最近更新 ${escapeHtml(formatDateTime(repo.pushed_at).slice(0, 10))}</span>` : "",
+    ].join("");
+  }
+
+  function renderSignalList(entries, renderRow, empty) {
+    const rows = entries.slice(0, 10).map(renderRow).join("");
+    return rows
+      ? `<ul class="signal-list">${rows}</ul>`
+      : `<p class="empty-state">${escapeHtml(empty)}</p>`;
+  }
+
+  function renderRepoSignal(repo, rising) {
+    const label = repo.repo || "开源仓库";
+    return `<li class="signal-row">
+      <div class="signal-copy">
+        ${externalLink(repoUrl(repo), label, "signal-name") || `<span class="signal-name">${escapeHtml(label)}</span>`}
+        ${paperLink(repo.paper_work_id, repo.paper_title, "signal-paper") ||
+          (repo.paper_title ? `<span class="signal-paper">${escapeHtml(repo.paper_title)}</span>` : "")}
+      </div>
+      <div class="signal-meta">${renderRepoMeta(repo, { baseline: rising })}</div>
+    </li>`;
+  }
+
+  function renderSignals() {
+    const signals = state.data.signals || {};
+    $("hf-trending-list").innerHTML = renderSignalList(signals.hf_trending || [], (paper) => {
+      const title = paper.title || "未命名论文";
+      const votes = metricValue(paper.hf_upvotes);
+      return `<li class="signal-row">
+        <div class="signal-copy">
+          ${paperLink(paper.work_id, title, "signal-name") || `<span class="signal-name">${escapeHtml(title)}</span>`}
+        </div>
+        <div class="signal-meta">
+          ${votes !== null ? renderSignalBadge("badge-upvote", `▲ ${votes}`, `Hugging Face ${votes} 票`) : ""}
+          ${externalLink(paper.hf_url, "HF 原文 ↗", "signal-link")}
+        </div>
+      </li>`;
+    }, "暂无 Hugging Face 热议数据。");
+    $("rising-repos-list").innerHTML = renderSignalList(
+      signals.rising_repos || [], (repo) => renderRepoSignal(repo, true), "暂无仓库增长数据。"
+    );
+    $("top-repos-list").innerHTML = renderSignalList(
+      signals.top_repos || [], (repo) => renderRepoSignal(repo, false), "暂无仓库 Stars 数据。"
+    );
+  }
+
+  function renderWeekly() {
+    const nav = $("weekly-nav");
+    const content = $("weekly-content");
+    const digests = (state.data.weekly_digests || []).slice().sort((a, b) => String(b.week_id).localeCompare(String(a.week_id)));
+    const week = digests.find((entry) => entry.week_id === state.selectedWeek) || digests[0];
+    if (!week) {
+      state.selectedWeek = "";
+      nav.innerHTML = "";
+      content.innerHTML = '<p class="empty-state">当前快照暂无周报。</p>';
+      return;
+    }
+    state.selectedWeek = week.week_id;
+    nav.innerHTML = digests.map((entry) => `
+      <button type="button" class="week-button" data-week-id="${escapeHtml(entry.week_id)}"
+        aria-controls="weekly-content" aria-current="${entry === week ? "true" : "false"}">${escapeHtml(entry.week_id)}</button>
+    `).join("");
+
+    const start = parseIsoDate(week.week_start);
+    const end = parseIsoDate(week.week_end);
+    const papers = sortPapers((state.data.verified_papers || []).filter((paper) => {
+      const day = parseIsoDate(paper.first_public_date);
+      return day !== null && start !== null && end !== null && day >= start && day <= end;
+    }), "first_public_date");
+    const papersById = new Map(papers.map((paper) => [paper.work_id, paper]));
+    const highlights = (week.highlight_work_ids || []).map((id) => papersById.get(id)).filter(Boolean);
+    const metrics = [
+      ["新增", week.total ?? papers.length],
+      ["官方录用", week.official_verified ?? papers.filter((p) => p.venue?.is_official_verified).length],
+      ["有代码", week.has_code ?? papers.filter((p) => p.open_source?.status === "has_code").length],
+      ["跨赛道", week.cross_track ?? papers.filter((p) => crossTrackCount(p) >= 2).length],
+    ];
+    const tracks = knownTracks().map((track) => ({
+      label: track.label_zh,
+      value: week.by_track?.[track.track_id] ?? papers.filter((p) => (p.matched_tracks || []).includes(track.track_id)).length,
+    }));
+    const dateRange = start !== null && end !== null
+      ? `<span class="weekly-date"> · ${escapeHtml(week.week_start)} 至 ${escapeHtml(week.week_end)}</span>`
+      : "";
+    content.innerHTML = `
+      <section class="weekly-summary" aria-labelledby="weekly-period-title">
+        <h2 id="weekly-period-title">${escapeHtml(week.week_id)}${dateRange}</h2>
+        ${week.summary_zh ? `<p>${escapeHtml(week.summary_zh)}</p>` : ""}
+        <dl class="weekly-metrics">
+          ${metrics.map(([label, value]) => `<div class="weekly-metric"><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`).join("")}
+        </dl>
+        <div class="weekly-tracks" aria-label="赛道分布">${renderBarRows(tracks, metrics[0][1])}</div>
+      </section>
+      ${highlights.length ? `<section class="weekly-section" aria-labelledby="weekly-highlights-title">
+        <h3 id="weekly-highlights-title">本周精选</h3>
+        <div class="paper-list">${highlights.map(renderPaperCard).join("")}</div>
+      </section>` : ""}
+      <section class="weekly-section" aria-labelledby="weekly-papers-title">
+        <h3 id="weekly-papers-title">当周论文</h3>
+        <div class="paper-list">${papers.length ? papers.map(renderPaperCard).join("") : '<p class="empty-state">暂无当周论文。</p>'}</div>
+      </section>
+    `;
+  }
+
+  function renderResources() {
+    const resources = (state.data.awesome_repositories || []).filter((repo) => !state.resourcesTrack || repo.track_id === state.resourcesTrack);
+    $("resources-list").innerHTML = resources.map((repo) => {
+      const name = repo.repo || repo.label_zh || "精选仓库";
+      const status = AWESOME_STATUS[repo.status] || { label: "同步状态未知", badge: "badge-none" };
+      const stars = metricValue(repo.github_stars) ?? metricValue(repo.repo_metrics?.github_stars);
+      return `<article class="resource-card">
+        <div class="resource-heading">
+          <h2>${externalLink(repoUrl(repo), name, "repo-item-title") || escapeHtml(name)}</h2>
+          ${repo.track_id ? renderSignalBadge("badge-track", getTrackLabel(repo.track_id)) : ""}
+        </div>
+        ${repo.description_zh ? `<p class="resource-description">${escapeHtml(repo.description_zh)}</p>` : ""}
+        <div class="resource-meta">
+          ${stars !== null ? renderSignalBadge("badge-star", `★ ${formatStars(stars)}`, `GitHub Stars ${stars}`) : ""}
+          <span>已同步 ${escapeHtml(repo.synced_count ?? 0)} 篇</span>
+          ${renderSignalBadge(status.badge, status.label, repo.error || status.label)}
+        </div>
+        ${repo.repo ? `<div class="resource-actions"><button type="button" class="button js-jump-awesome" data-repo="${escapeHtml(repo.repo)}">查看该仓库论文</button></div>` : ""}
+      </article>`;
+    }).join("") || '<p class="empty-state">暂无精选仓库同步记录。</p>';
   }
 
   function renderExplore() {
@@ -747,9 +903,7 @@
     const totalPool = state.data
       ? (isIso ? (state.data.date_unverified_papers || []).length : (state.data.verified_papers || []).length)
       : 0;
-    $("explore-count").textContent = isIso
-      ? `日期未核验隔离区：命中 ${results.length} / ${totalPool} 篇（不计入主时间线与统计）`
-      : `已核验首公开日论文：命中 ${results.length} / ${totalPool} 篇（零学术评分排序）`;
+    $("explore-count").textContent = `${results.length} / ${totalPool} 篇${isIso ? " · 日期隔离区" : ""}`;
 
     const listEl = $("explore-list");
     if (!results.length) {
@@ -758,7 +912,7 @@
     }
     const capped = results.slice(0, 200);
     listEl.innerHTML = capped.map(renderPaperCard).join("") +
-      (results.length > 200 ? `<p class="empty-state">已展示前 200 篇，共命中 ${results.length} 篇，可通过上方导出按钮导出完整结果。</p>` : "");
+      (results.length > 200 ? '<p class="empty-state">显示前 200 篇，可导出完整结果。</p>' : "");
   }
 
   function renderTimeline() {
@@ -790,16 +944,16 @@
         const items = groups.get(day);
         const officialCnt = items.filter((p) => p.venue && p.venue.is_official_verified).length;
         const codeCnt = items.filter((p) => p.open_source && p.open_source.status === "has_code").length;
-        const crossCnt = items.filter((p) => (p.cross_track_count || 0) >= 2).length;
+        const crossCnt = items.filter((p) => crossTrackCount(p) >= 2).length;
         return `
           <details class="timeline-day" ${idx < 5 ? "open" : ""}>
-            <summary class="timeline-date" style="cursor:pointer">
-              ${escapeHtml(day)} · 共 ${items.length} 篇
-              ${officialCnt ? ` · 官方录用 ${officialCnt}` : ""}
-              ${codeCnt ? ` · 有代码 ${codeCnt}` : ""}
-              ${crossCnt ? ` · 跨赛道 ${crossCnt}` : ""}
+            <summary class="timeline-date">
+              ${escapeHtml(day)} · ${escapeHtml(items.length)} 篇
+              ${officialCnt ? ` · 官方录用 ${escapeHtml(officialCnt)}` : ""}
+              ${codeCnt ? ` · 有代码 ${escapeHtml(codeCnt)}` : ""}
+              ${crossCnt ? ` · 跨赛道 ${escapeHtml(crossCnt)}` : ""}
             </summary>
-            <div class="paper-list" style="margin-top:0.65rem">
+            <div class="paper-list">
               ${items.map(renderPaperCard).join("")}
             </div>
           </details>
@@ -829,27 +983,26 @@
       if (!v.is_official_verified) continue;
       const series = v.venue_series || v.venue_name || "其他官方出版物";
       const track = v.venue_track || "unknown";
-      const key = `${series}|||${track}`;
-      seriesTrackCounts.set(key, (seriesTrackCounts.get(key) || 0) + 1);
+      const key = JSON.stringify([series, track]);
+      if (!seriesTrackCounts.has(key)) {
+        seriesTrackCounts.set(key, { series, filterSeries: v.venue_series, track, count: 0 });
+      }
+      seriesTrackCounts.get(key).count += 1;
     }
 
-    const rows = Array.from(seriesTrackCounts.entries())
-      .map(([k, count]) => {
-        const [series, track] = k.split("|||");
-        return { series, track, count };
-      })
+    const rows = [...seriesTrackCounts.values()]
       .sort((a, b) => b.count - a.count || a.series.localeCompare(b.series));
 
     const tbody = $("official-venues-grid");
     if (!rows.length) {
-      tbody.innerHTML = `<tr><td colspan="3" class="empty-state">当前近窗暂未命中官方四源核验录用论文（预印本与作者自述线索不会混入此表）。</td></tr>`;
+      tbody.innerHTML = '<tr><td colspan="3" class="empty-state">暂无官方录用记录。</td></tr>';
     } else {
       tbody.innerHTML = rows
         .map((r) => `
-          <tr class="js-jump-venue-series" data-series="${escapeHtml(r.series)}" style="cursor:pointer" title="点击跳转到该官方会议筛选结果">
-            <td><strong>${escapeHtml(r.series)}</strong></td>
+          <tr>
+            <td>${r.filterSeries ? `<button type="button" class="js-jump-venue-series" data-series="${escapeHtml(r.filterSeries)}">${escapeHtml(r.series)}</button>` : escapeHtml(r.series)}</td>
             <td><span class="badge badge-official">${escapeHtml(VENUE_TRACK_LABELS[r.track] || r.track)}</span></td>
-            <td>${r.count}</td>
+            <td>${escapeHtml(r.count)}</td>
           </tr>
         `)
         .join("");
@@ -859,6 +1012,66 @@
     $("unverified-claims-list").innerHTML = claims.length
       ? claims.map(renderPaperCard).join("")
       : `<p class="empty-state">当前无待官方核验的作者自述或 S2 线索。</p>`;
+  }
+
+  function repoKey(url) {
+    const parsed = new URL(url);
+    const path = parsed.pathname.replace(/\/+$/, "");
+    return parsed.hostname === "github.com"
+      ? `github.com${path.replace(/\.git$/i, "").toLowerCase()}`
+      : url;
+  }
+
+  function codeRepositories(paper) {
+    const os = paper.open_source || {};
+    const repos = new Map();
+    for (const repo of os.repo_metrics || []) {
+      const url = safeUrl(repoUrl(repo));
+      if (url) repos.set(repoKey(url), { ...repo, url });
+    }
+    for (const raw of os.code_repos || []) {
+      const url = safeUrl(raw);
+      if (!url || repos.has(repoKey(url))) continue;
+      const parsed = new URL(url);
+      const name = parsed.hostname === "github.com" ? parsed.pathname.slice(1).replace(/\/+$/, "") : url;
+      repos.set(repoKey(url), { repo: name, url });
+    }
+    return [...repos.values()];
+  }
+
+  function renderRepoList(repositories) {
+    if (!repositories.length) return "";
+    return `<ul class="repo-list">${repositories.map((repo) => {
+      const name = repo.repo || repo.url || "开源仓库";
+      return `<li class="repo-row">
+        <div class="repo-info">
+          ${externalLink(repoUrl(repo), name, "repo-item-title") || `<strong class="repo-item-title">${escapeHtml(name)}</strong>`}
+          ${paperLink(repo.paper_work_id, repo.paper_title, "signal-paper")}
+        </div>
+        <div class="repo-meta">${renderRepoMeta(repo, { details: true })}</div>
+      </li>`;
+    }).join("")}</ul>`;
+  }
+
+  function rankedRepositories(papers) {
+    const repositories = new Map();
+    for (const repo of state.data.signals?.top_repos || []) {
+      const url = safeUrl(repoUrl(repo));
+      if (url) repositories.set(repoKey(url), { ...repo, url });
+    }
+    for (const paper of papers) {
+      for (const repo of codeRepositories(paper)) {
+        const key = repoKey(repo.url);
+        const existing = repositories.get(key);
+        repositories.set(key, {
+          ...repo,
+          ...existing,
+          paper_work_id: existing?.paper_work_id || paper.work_id,
+          paper_title: existing?.paper_title || paper.title,
+        });
+      }
+    }
+    return [...repositories.values()].sort((a, b) => (metricValue(b.github_stars) ?? -1) - (metricValue(a.github_stars) ?? -1));
   }
 
   function renderCodeView() {
@@ -876,24 +1089,22 @@
       stats.total_verified || 0
     );
 
-    const tracks = state.data.tracks || [];
     const osByTrack = stats.open_source_by_track || {};
-    const trackBars = tracks.map((t) => {
-      const totalInTrack = (stats.by_track || {})[t.track_id] || 0;
-      const dist = osByTrack[t.track_id] || {};
-      const openCnt = (dist.has_code || 0) + (dist.weights_or_dataset_only || 0);
-      const pct = totalInTrack ? Math.round((openCnt / totalInTrack) * 100) : 0;
+    const trackBars = knownTracks().map((t) => {
+      const totalInTrack = stats.by_track?.[t.track_id] ?? 0;
+      const openCnt = osByTrack[t.track_id]?.has_code ?? 0;
+      const pct = percentage(openCnt, totalInTrack);
       return `
         <div class="bar-row">
           <span class="bar-label">${escapeHtml(t.label_zh)}</span>
-          <div class="bar-track" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100">
-            <span class="bar-fill" style="width:${pct}%;--bar-color:var(--teal)"></span>
-          </div>
-          <span class="bar-value">${openCnt}/${totalInTrack} (${pct}%)</span>
+          ${renderBar(t.label_zh, pct, "var(--teal)")}
+          <span class="bar-value">${escapeHtml(openCnt)}/${escapeHtml(totalInTrack)} (${escapeHtml(pct)}%)</span>
         </div>
       `;
     });
     $("code-by-track").innerHTML = trackBars.length ? trackBars.join("") : `<p class="empty-state">暂无赛道开源统计。</p>`;
+    $("code-repos-list").innerHTML = renderRepoList(rankedRepositories(verified).slice(0, 15)) ||
+      '<p class="empty-state">暂无代码仓库记录。</p>';
 
     const list = verified.filter((p) => {
       const status = (p.open_source || {}).status || "not_found";
@@ -917,7 +1128,7 @@
       blocks.push(`<div class="isolation-banner" style="margin-bottom:0.75rem">${quota.map(escapeHtml).join("<br>")}</div>`);
     }
     blocks.push(
-      `<p class="section-note" style="margin-bottom:0.65rem">四源会议核验统计：缓存命中 ${vs.cache_hits || 0} · 实时核验 ${vs.live_checked || 0} · 异常降级 ${vs.live_errors || 0} · 预算跳过 ${vs.skipped_by_budget || 0}</p>`
+      `<p class="section-note" style="margin-bottom:0.65rem">缓存命中 ${escapeHtml(vs.cache_hits ?? 0)} · 实时核验 ${escapeHtml(vs.live_checked ?? 0)} · 异常 ${escapeHtml(vs.live_errors ?? 0)} · 预算跳过 ${escapeHtml(vs.skipped_by_budget ?? 0)}</p>`
     );
 
     const entries = Object.entries(statusMap);
@@ -943,23 +1154,19 @@
     panel.innerHTML = blocks.join("");
   }
 
-  function openDrawer(paper) {
+  function openDrawer(paper, trigger) {
     if (!paper) return;
+    if (trigger) state.drawerTrigger = trigger;
     state.currentDrawerPaper = paper;
     const venue = paper.venue || {};
     const os = paper.open_source || {};
     const inst = paper.institution_channel || {};
     const drawer = $("paper-drawer");
     const backdrop = $("drawer-backdrop");
-    $("drawer-title").textContent = "论文详情与核验依据";
-
     const venueSourcesHtml = (venue.venue_sources || [])
       .map((s) => {
-        const u = safeUrl(s.uri);
         const label = `${s.source || "source"}${s.venue_status ? ` (${s.venue_status})` : ""}`;
-        return u
-          ? `<li><a href="${escapeHtml(u)}" target="_blank" rel="noopener noreferrer">${escapeHtml(label)}</a></li>`
-          : `<li>${escapeHtml(label)}</li>`;
+        return `<li>${externalLink(s.uri, label) || escapeHtml(label)}</li>`;
       })
       .join("");
 
@@ -969,79 +1176,81 @@
     ].join("");
 
     const linkGroup = (label, urls) => {
-      const valid = (urls || []).map((item) => (typeof item === "string" ? { url: item, type: "" } : item)).filter((x) => safeUrl(x.url));
-      if (!valid.length) return "";
-      return `<p><strong>${escapeHtml(label)}：</strong>${valid
-        .map((x) => `<a href="${escapeHtml(safeUrl(x.url))}" target="_blank" rel="noopener noreferrer">${escapeHtml(x.url)}</a>${x.type ? ` (${escapeHtml(x.type)})` : ""}`)
-        .join(" · ")}</p>`;
+      const links = (urls || []).map((item) => {
+        const url = typeof item === "string" ? item : item?.url;
+        return externalLink(url, item?.type || url);
+      }).filter(Boolean);
+      return links.length ? `<p class="drawer-link-group"><strong>${escapeHtml(label)}</strong> ${links.join(" · ")}</p>` : "";
     };
 
-    const primaryUrl = safeUrl(paper.source_uri || paper.preprint_uri);
-    const pdfUrl = safeUrl(paper.open_access_pdf);
+    const primary = externalLink(paper.source_uri, "打开原文", "button button-primary") ||
+      externalLink(paper.preprint_uri, "打开原文", "button button-primary");
+    const origin = paperOrigin(paper);
+    const sourceRepos = (paper.awesome_sources || []).map((repo) =>
+      externalLink(repoUrl({ repo }), repo, "tag") || `<span class="tag">${escapeHtml(repo)}</span>`
+    ).join("");
 
     $("drawer-body").innerHTML = `
-      <div style="display:grid;gap:1rem">
+      <div class="drawer-paper">
+        <h3 class="drawer-paper-title">${escapeHtml(paper.title || "未命名论文")}</h3>
         <div class="paper-badges">
-          ${paper.cross_track_count >= 2 ? `<span class="badge badge-cross">跨 ${paper.cross_track_count} 赛道亮点</span>` : ""}
           ${renderVenueBadge(venue)}
           ${renderOpenSourceBadge(os)}
-          ${!paper.date_verified_bucket ? `<span class="badge badge-soon">日期未核验隔离区</span>` : ""}
+          ${!isDateVerified(paper) ? '<span class="badge badge-claim">日期未核验</span>' : ""}
         </div>
-
-        <h3 style="font-size:1.15rem">${escapeHtml(paper.title || "")}</h3>
-
         <div class="paper-meta">
-          <span>首次公开日：${escapeHtml(paper.first_public_date || "未核验")}</span>
+          ${isDateVerified(paper) && paper.first_public_date ? `<span>首次公开日：${escapeHtml(paper.first_public_date)}</span>` : ""}
           ${paper.publication_date ? `<span>出版日：${escapeHtml(paper.publication_date)}</span>` : ""}
           ${paper.arxiv_id ? `<span>arXiv: ${escapeHtml(paper.arxiv_id)}</span>` : ""}
           ${paper.doi ? `<span>DOI: ${escapeHtml(paper.doi)}</span>` : ""}
         </div>
 
-        ${paper.takeaway_zh ? `<div class="notice"><strong>中文核心提炼：</strong>${escapeHtml(paper.takeaway_zh)}</div>` : ""}
+        ${paper.takeaway_zh ? `<section class="drawer-section drawer-takeaway"><h4>中文提炼</h4><p>${escapeHtml(paper.takeaway_zh)}</p></section>` : ""}
 
-        <div>
-          <p><strong>作者：</strong>${escapeHtml((paper.authors || []).join(", ") || "未提供")}</p>
-          <p style="margin-top:0.35rem"><strong>机构通道：</strong>${escapeHtml(inst.label_zh || CHANNEL_LABELS[inst.channel] || "开放发现通道")}
-            ${(inst.matched_institutions || []).length ? `（${escapeHtml(inst.matched_institutions.join("、"))}）` : ""}
-          </p>
-          <p class="section-note">${escapeHtml(inst.non_scoring_note || "机构仅代表发现通道优先级，绝不代表学术质量加分")}</p>
-        </div>
+        <section class="drawer-section">
+          <h4>作者与机构</h4>
+          <p>${escapeHtml((paper.authors || []).join(", ") || "作者未提供")}</p>
+          ${paper.affiliations?.length ? `<p class="section-note">${escapeHtml(paper.affiliations.join("、"))}</p>` : ""}
+          ${inst.channel ? `<p class="section-note">${escapeHtml(inst.label_zh || CHANNEL_LABELS[inst.channel] || inst.channel)}
+            ${inst.matched_institutions?.length ? ` · ${escapeHtml(inst.matched_institutions.join("、"))}` : ""}</p>` : ""}
+        </section>
 
-        <section class="panel">
-          <h4 style="margin:0 0 0.45rem;font-size:0.9rem">发表会议核验详情</h4>
-          <p>状态：<strong>${escapeHtml(venue.venue_tier_label_zh || (VENUE_TIER_META[venue.venue_tier] || {}).label || "仅预印本")}</strong>
+        <section class="drawer-section">
+          <h4>会议核验</h4>
+          <p><strong>${escapeHtml(venue.venue_tier_label_zh || VENUE_TIER_META[venue.venue_tier]?.label || "仅预印本")}</strong>
             ${venue.venue_name ? ` · ${escapeHtml(venue.venue_name)}` : ""}
-            ${venue.venue_track ? ` (${escapeHtml(VENUE_TRACK_LABELS[venue.venue_track] || venue.venue_track)})` : ""}
+            ${venue.venue_track ? ` · ${escapeHtml(VENUE_TRACK_LABELS[venue.venue_track] || venue.venue_track)}` : ""}
           </p>
-          ${venue.claimed_venue_hint ? `<p class="section-note" style="margin-top:0.3rem">待核验线索：${escapeHtml(venue.claimed_venue_hint)}（来源：${escapeHtml(venue.claim_source || "unknown")}，未经四源官方证实，不计入官方录用）</p>` : ""}
-          ${venue.verified_at ? `<p class="section-note" style="margin-top:0.25rem">核验时间：${escapeHtml(formatDateTime(venue.verified_at))}</p>` : ""}
-          ${venueSourcesHtml ? `<ul style="margin:0.45rem 0 0;padding-left:1.2rem">${venueSourcesHtml}</ul>` : ""}
-          ${state.apiConnected ? `<div style="margin-top:0.65rem"><button type="button" class="button button-primary" id="btn-drawer-verify">实时四源核验此论文</button></div>` : ""}
+          ${venue.claimed_venue_hint ? `<p class="section-note">待核验线索：${escapeHtml(venue.claimed_venue_hint)}${venue.claim_source ? ` · ${escapeHtml(venue.claim_source)}` : ""}</p>` : ""}
+          ${venue.verified_at ? `<p class="section-note">核验于 ${escapeHtml(formatDateTime(venue.verified_at))}</p>` : ""}
+          ${venueSourcesHtml ? `<ul class="drawer-evidence">${venueSourcesHtml}</ul>` : ""}
+          ${state.apiConnected ? '<button type="button" class="button" id="btn-drawer-verify">四源核验</button>' : ""}
         </section>
 
-        <section class="panel">
-          <h4 style="margin:0 0 0.45rem;font-size:0.9rem">代码与开源资源（零 GitHub API 静态提取）</h4>
-          <p>状态：<strong>${escapeHtml(os.status_label_zh || (OS_STATUS_META[os.status] || {}).label || "暂未发现")}</strong></p>
-          ${linkGroup("代码仓库", os.code_repos)}
-          ${linkGroup("Hugging Face 资源", os.hf_resources)}
+        <section class="drawer-section">
+          <h4>开源代码与资源</h4>
+          ${renderRepoList(codeRepositories(paper))}
+          ${linkGroup("Hugging Face", os.hf_resources)}
           ${linkGroup("项目主页", os.project_pages)}
-          <p class="section-note" style="margin-top:0.35rem">${escapeHtml(os.reproducibility_disclaimer || "公开代码/链接不等于可独立复现")}</p>
+          ${externalLink(paper.hf_url, "Hugging Face 论文讨论", "drawer-link-group")}
+          ${os.status === "announced_soon" || !os.status || os.status === "not_found" ? `<p class="section-note">${escapeHtml(OS_STATUS_META[os.status]?.label || "暂无开源记录")}</p>` : ""}
         </section>
 
-        <section class="panel">
-          <h4 style="margin:0 0 0.45rem;font-size:0.9rem">分类与规则标签命中依据</h4>
-          <p>一级赛道：${(paper.matched_tracks || []).map((tid) => escapeHtml(getTrackLabel(tid))).join(" / ") || "—"}</p>
-          ${tagEvidence ? `<ul style="margin:0.45rem 0 0;padding-left:1.2rem">${tagEvidence}</ul>` : `<p class="section-note" style="margin-top:0.3rem">未命中二级方法/载体规则词。</p>`}
+        <section class="drawer-section">
+          <h4>收录来源与标签</h4>
+          <div class="paper-badges">${renderSignalBadge("badge-track", ORIGIN_LABELS[origin] || origin)}${sourceRepos}</div>
+          <p>${(paper.matched_tracks || []).map((tid) => escapeHtml(getTrackLabel(tid))).join(" · ")}</p>
+          ${tagEvidence ? `<ul class="drawer-evidence">${tagEvidence}</ul>` : ""}
         </section>
 
-        <section class="panel">
-          <h4 style="margin:0 0 0.45rem;font-size:0.9rem">原始摘要</h4>
-          <p style="font-size:0.875rem;color:var(--text-secondary)">${escapeHtml(paper.abstract || "暂无摘要。")}</p>
+        <section class="drawer-section">
+          <h4>原始摘要</h4>
+          <p>${escapeHtml(paper.abstract || "暂无摘要。")}</p>
         </section>
 
-        <div class="button-group">
-          ${primaryUrl ? `<a class="button button-primary" href="${escapeHtml(primaryUrl)}" target="_blank" rel="noopener noreferrer">打开原文页面</a>` : ""}
-          ${pdfUrl ? `<a class="button" href="${escapeHtml(pdfUrl)}" target="_blank" rel="noopener noreferrer">查看 PDF</a>` : ""}
+        <div class="button-group drawer-actions">
+          ${primary}
+          ${externalLink(paper.open_access_pdf, "查看 PDF", "button")}
           <button type="button" class="button" id="btn-drawer-bib">复制 BibTeX</button>
         </div>
       </div>
@@ -1057,19 +1266,27 @@
     }
 
     backdrop.hidden = false;
-    backdrop.setAttribute("aria-hidden", "false");
+    drawer.inert = false;
     drawer.classList.add("open");
     drawer.setAttribute("aria-hidden", "false");
+    document.body.classList.add("drawer-open");
+    if (trigger) $("drawer-body").scrollTop = 0;
+    $("drawer-close").focus();
   }
 
   function closeDrawer() {
     const drawer = $("paper-drawer");
     const backdrop = $("drawer-backdrop");
     drawer.classList.remove("open");
-    drawer.setAttribute("aria-hidden", "true");
     backdrop.hidden = true;
-    backdrop.setAttribute("aria-hidden", "true");
+    document.body.classList.remove("drawer-open");
+    const trigger = state.drawerTrigger;
+    if (trigger?.isConnected) trigger.focus();
+    else $(`tab-${state.activeView}`).focus();
+    drawer.setAttribute("aria-hidden", "true");
+    drawer.inert = true;
     state.currentDrawerPaper = null;
+    state.drawerTrigger = null;
   }
 
   async function copyBibtex(paper) {
@@ -1097,6 +1314,8 @@
     renderTimeline();
     renderVenues();
     renderCodeView();
+    renderWeekly();
+    renderResources();
     renderSourceStatusPanel();
   }
 
@@ -1108,15 +1327,15 @@
     const out = $("console-output");
 
     if (connected) {
-      badge.textContent = "本地服务已连接";
+      badge.textContent = "本地服务";
       badge.dataset.status = "connected";
       if (hint) hint.hidden = true;
       if (fieldset) fieldset.disabled = false;
       if (out && out.textContent.includes("等待本地服务连接")) {
-        out.textContent = "已连接本地 FastAPI 服务。可配置参数后触发多赛道扫描或批量四源会议核验。";
+        out.textContent = "本地服务已连接。";
       }
     } else {
-      badge.textContent = "静态离线模式";
+      badge.textContent = "离线";
       badge.dataset.status = "offline";
       if (hint) hint.hidden = false;
       if (fieldset) fieldset.disabled = true;
@@ -1198,15 +1417,17 @@
       if (resp && resp.index_payload) {
         state.data = resp.index_payload;
         renderAll();
-        const refreshed = findPaperById(paper.work_id);
-        if (refreshed) openDrawer(refreshed);
+        if (state.currentDrawerPaper?.work_id === paper.work_id) {
+          const refreshed = findPaperById(paper.work_id);
+          if (refreshed) openDrawer(refreshed);
+        }
       }
       showToast(`核验完成：${(resp.venue && resp.venue.venue_tier_label_zh) || "已更新"}`);
     } catch (err) {
       showToast(`核验失败：${err.message}`);
     } finally {
       buttonEl.disabled = false;
-      buttonEl.textContent = "实时四源核验此论文";
+      buttonEl.textContent = "四源核验";
     }
   }
 
@@ -1224,6 +1445,8 @@
       window_months: Number($("console-window-months").value || 3),
       channel: $("console-channel").value || "all",
       verify_limit: Number($("console-verify-limit").value || 12),
+      sync_awesome: $("console-sync-awesome").checked,
+      fetch_signals: $("console-fetch-signals").checked,
     };
     const out = $("console-output");
     const btnScan = $("btn-run-scan");
@@ -1260,7 +1483,14 @@
 
   async function handleConsoleVerifyBatch() {
     if (!state.apiConnected) return;
-    const limit = Number($("console-verify-limit").value || 12);
+    const input = $("console-verify-limit");
+    if (!input.reportValidity()) return;
+    const limit = input.valueAsNumber;
+    if (limit < 1) {
+      showToast("批量核验至少需要 1 篇");
+      input.focus();
+      return;
+    }
     const out = $("console-output");
     const btnScan = $("btn-run-scan");
     const btnBatch = $("btn-run-verify-batch");
@@ -1295,28 +1525,52 @@
   }
 
   function initTheme() {
-    const saved = localStorage.getItem("konghai-radar-theme");
-    if (saved === "light" || saved === "dark") {
-      document.documentElement.dataset.theme = saved;
+    try {
+      const saved = localStorage.getItem("konghai-radar-theme");
+      if (saved === "light" || saved === "dark") document.documentElement.dataset.theme = saved;
+    } catch (_err) {
+      // Storage can be unavailable for static files.
     }
     $("theme-toggle").addEventListener("click", () => {
       const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
       const current = document.documentElement.dataset.theme || (prefersDark ? "dark" : "light");
       const next = current === "dark" ? "light" : "dark";
       document.documentElement.dataset.theme = next;
-      localStorage.setItem("konghai-radar-theme", next);
-      showToast(next === "dark" ? "已切换深色主题" : "已切换浅色主题");
+      try {
+        localStorage.setItem("konghai-radar-theme", next);
+      } catch (_err) {
+        // Apply the theme for this page even if it cannot persist.
+      }
     });
   }
 
   function bindEvents() {
-    document.querySelectorAll(".nav-tab[data-view]").forEach((tab) => {
+    const tabs = [...document.querySelectorAll(".nav-tab[data-view]")];
+    tabs.forEach((tab) => {
       tab.addEventListener("click", () => switchView(tab.dataset.view));
+      tab.addEventListener("keydown", (ev) => {
+        const i = tabs.indexOf(tab);
+        const target = {
+          ArrowLeft: (i - 1 + tabs.length) % tabs.length,
+          ArrowRight: (i + 1) % tabs.length,
+          Home: 0,
+          End: tabs.length - 1,
+        }[ev.key];
+        if (target === undefined) return;
+        ev.preventDefault();
+        switchView(tabs[target].dataset.view);
+        tabs[target].focus();
+      });
     });
 
     $("global-search-form").addEventListener("submit", (ev) => {
       ev.preventDefault();
       jumpToExplore({ q: $("global-search").value.trim() });
+    });
+    $("isolation-link").addEventListener("click", () => jumpToExplore({ showUnverified: true }));
+    $("explore-filters").addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      renderExplore();
     });
 
     const filterInputs = [
@@ -1329,6 +1583,8 @@
       ["f-venue-tier", "venueTier", "change"],
       ["f-venue-series", "venueSeries", "change"],
       ["f-os", "openSource", "change"],
+      ["f-origin", "origin", "change"],
+      ["f-awesome", "awesome", "change"],
       ["f-sort", "sort", "change"],
     ];
     for (const [id, key, eventName] of filterInputs) {
@@ -1341,24 +1597,11 @@
       state.filters.showUnverified = ev.target.checked;
       renderExplore();
     });
-    $("explore-filters").addEventListener("reset", () => {
-      setTimeout(() => {
-        state.filters = {
-          q: "",
-          track: "",
-          method: "",
-          carrier: "",
-          channel: "",
-          days: "",
-          venueTier: "",
-          venueSeries: "",
-          openSource: "",
-          sort: "first_public_date",
-          showUnverified: false,
-        };
-        syncFilterControls();
-        renderExplore();
-      }, 0);
+    $("explore-filters").addEventListener("reset", (ev) => {
+      ev.preventDefault();
+      state.filters = { ...DEFAULT_FILTERS };
+      syncFilterControls();
+      renderExplore();
     });
 
     $("export-json").addEventListener("click", () => {
@@ -1395,6 +1638,17 @@
       state.codeFilter = ev.target.value;
       renderCodeView();
     });
+    $("weekly-nav").addEventListener("click", (ev) => {
+      const button = ev.target.closest(".week-button");
+      if (!button || state.selectedWeek === button.dataset.weekId) return;
+      state.selectedWeek = button.dataset.weekId;
+      renderWeekly();
+      $("weekly-nav").querySelector('[aria-current="true"]').focus();
+    });
+    $("resources-track").addEventListener("change", (ev) => {
+      state.resourcesTrack = ev.target.value;
+      if (state.data) renderResources();
+    });
 
     $("console-form").addEventListener("submit", handleConsoleScan);
     $("btn-run-verify-batch").addEventListener("click", handleConsoleVerifyBatch);
@@ -1402,21 +1656,33 @@
     $("drawer-close").addEventListener("click", closeDrawer);
     $("drawer-backdrop").addEventListener("click", closeDrawer);
     document.addEventListener("keydown", (ev) => {
-      if (ev.key === "Escape" && state.currentDrawerPaper) closeDrawer();
+      if (state.currentDrawerPaper) {
+        if (ev.key === "Escape") {
+          ev.preventDefault();
+          closeDrawer();
+        } else if (ev.key === "Tab") {
+          const focusables = $("paper-drawer").querySelectorAll("a[href], button:not([disabled])");
+          const edge = ev.shiftKey ? focusables[0] : focusables[focusables.length - 1];
+          if (edge === document.activeElement) {
+            ev.preventDefault();
+            const opposite = ev.shiftKey ? focusables[focusables.length - 1] : focusables[0];
+            opposite.focus();
+          }
+        }
+        return;
+      }
+      if (ev.key === "/" && !ev.ctrlKey && !ev.metaKey && !ev.altKey &&
+          !ev.target.closest?.("input, textarea, select, [contenteditable]")) {
+        ev.preventDefault();
+        $("global-search").focus();
+      }
     });
 
     document.addEventListener("click", (ev) => {
       const openBtn = ev.target.closest(".js-open-drawer");
       if (openBtn) {
         ev.preventDefault();
-        openDrawer(findPaperById(openBtn.dataset.workId));
-        return;
-      }
-      const bibBtn = ev.target.closest(".js-copy-bib");
-      if (bibBtn) {
-        ev.preventDefault();
-        const paper = findPaperById(bibBtn.dataset.workId);
-        if (paper) copyBibtex(paper);
+        openDrawer(findPaperById(openBtn.dataset.workId), openBtn);
         return;
       }
       const trackCard = ev.target.closest(".js-jump-track");
@@ -1424,14 +1690,9 @@
         jumpToExplore({ track: trackCard.dataset.track });
         return;
       }
-      const mBtn = ev.target.closest(".js-jump-method");
-      if (mBtn) {
-        jumpToExplore({ method: mBtn.dataset.id });
-        return;
-      }
-      const cBtn = ev.target.closest(".js-jump-carrier");
-      if (cBtn) {
-        jumpToExplore({ carrier: cBtn.dataset.id });
+      const repoLink = ev.target.closest(".js-jump-awesome");
+      if (repoLink) {
+        jumpToExplore({ awesome: repoLink.dataset.repo });
         return;
       }
       const vRow = ev.target.closest(".js-jump-venue-series");
@@ -1447,6 +1708,7 @@
   }
 
   function boot() {
+    $("paper-drawer").inert = true;
     initTheme();
     bindEvents();
     const initialHash = window.location.hash.replace(/^#/, "");
