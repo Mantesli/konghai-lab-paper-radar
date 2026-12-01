@@ -1,0 +1,6 @@
+{
+  "version": "1.0",
+  "note": "可选中文一句话核心提炼映射表（按 work_id 或 arxiv_id 键索引），未配置时纯规则离线运行",
+  "by_work_id": {},
+  "by_arxiv_id": {}
+}

@@ -1,0 +1,127 @@
+{
+  "version": "1.0",
+  "method_tags": [
+    {
+      "id": "jepa",
+      "label_zh": "联合嵌入预测架构",
+      "label_en": "JEPA",
+      "patterns": ["(?:[IV][-‐‑–])?JEPA", "joint[-‐‑–\\s]+embedding predictive architectures?"]
+    },
+    {
+      "id": "world_model",
+      "label_zh": "世界模型",
+      "label_en": "World Model",
+      "patterns": ["(?:latent\\s+)?world[-‐‑–\\s]+models?"]
+    },
+    {
+      "id": "rlvr_grpo",
+      "label_zh": "可验证奖励强化学习 / GRPO",
+      "label_en": "RLVR / GRPO",
+      "patterns": ["RLVR", "GRPO", "reinforcement learning (?:with|from) verifiable rewards?", "group relative policy optimi[sz]ation"]
+    },
+    {
+      "id": "preference_opt",
+      "label_zh": "偏好优化",
+      "label_en": "Preference Optimization",
+      "patterns": ["(?:direct\\s+)?preference[-‐‑–\\s]+optimi[sz]ation", "preference learning", "DPO", "RLHF", "reinforcement learning from human feedback"]
+    },
+    {
+      "id": "rsi_self_improve",
+      "label_zh": "递归自我改进 / 自我演化",
+      "label_en": "Recursive Self-Improvement / Self-Evolution",
+      "patterns": ["(?:recursive[-‐‑–\\s]+)?self[-‐‑–\\s]+improv(?:ement|ing)", "self[-‐‑–\\s]+(?:evolution|evolving)", "RSI"]
+    },
+    {
+      "id": "test_time_scaling",
+      "label_zh": "测试时扩展",
+      "label_en": "Test-Time Scaling",
+      "patterns": ["(?:test|inference)[-‐‑–\\s]+time[-‐‑–\\s]+(?:scaling|compute|search)", "inference scaling"]
+    },
+    {
+      "id": "multi_agent_swarm",
+      "label_zh": "多智能体 / 群体协作",
+      "label_en": "Multi-Agent / Swarm",
+      "patterns": ["multi[-‐‑–\\s]*agents?", "swarm (?:intelligence|robotics|coordination)", "(?:robot|drone|agent) swarms?"]
+    },
+    {
+      "id": "vla",
+      "label_zh": "视觉语言动作模型",
+      "label_en": "Vision-Language-Action",
+      "patterns": ["VLAs?", "vision[-‐‑–\\s]+language[-‐‑–\\s]+action(?:[-‐‑–\\s]+models?)?"]
+    },
+    {
+      "id": "sim_to_real",
+      "label_zh": "仿真到现实迁移",
+      "label_en": "Sim-to-Real",
+      "patterns": ["sim(?:ulation)?[-‐‑–\\s]+to[-‐‑–\\s]+real(?:ity)?"]
+    },
+    {
+      "id": "diffusion_policy",
+      "label_zh": "扩散策略",
+      "label_en": "Diffusion Policy",
+      "patterns": ["diffusion(?:[-‐‑–\\s]+based)?[-‐‑–\\s]+polic(?:y|ies)"]
+    },
+    {
+      "id": "whole_body_control",
+      "label_zh": "全身控制",
+      "label_en": "Whole-Body Control",
+      "patterns": ["whole[-‐‑–\\s]+body[-‐‑–\\s]+(?:motion\\s+)?control(?:lers?)?"]
+    }
+  ],
+  "carrier_tags": [
+    {
+      "id": "humanoid",
+      "label_zh": "人形机器人",
+      "label_en": "Humanoid",
+      "patterns": ["humanoid(?:s|\\s+robots?)?"]
+    },
+    {
+      "id": "quadruped",
+      "label_zh": "四足机器人 / 机器狗",
+      "label_en": "Quadruped",
+      "patterns": ["quadruped(?:s|al)?(?:\\s+robots?)?", "robot(?:ic)? dogs?", "four[-‐‑–\\s]+legged robots?"]
+    },
+    {
+      "id": "aerial_uav",
+      "label_zh": "无人机 / 空中机器人",
+      "label_en": "UAV / Aerial Robot",
+      "patterns": ["UAVs?", "unmanned aerial (?:vehicles?|systems?)", "aerial robots?", "drones?", "quadrotors?"]
+    },
+    {
+      "id": "manipulation",
+      "label_zh": "机械臂 / 灵巧操作",
+      "label_en": "Robotic Manipulation",
+      "patterns": ["robot(?:ic)? arms?", "dexterous hands?", "manipulators?", "(?:robot(?:ic)?|dexterous|bimanual|in[-‐‑–\\s]+hand|mobile)\\s+manipulation"]
+    },
+    {
+      "id": "software_agent_llm",
+      "label_zh": "软件智能体 / 大语言模型",
+      "label_en": "Software Agent / LLM",
+      "patterns": ["LLMs?", "large language models?", "(?:software|language model|language)[-‐‑–\\s]+agents?"]
+    }
+  ],
+  "zh_en_synonyms": {
+    "世界模型": ["world model", "latent world model"],
+    "联合嵌入预测架构": ["JEPA", "joint embedding predictive architecture"],
+    "后训练": ["post-training", "post training"],
+    "强化学习": ["reinforcement learning", "RL"],
+    "可验证奖励强化学习": ["RLVR", "reinforcement learning with verifiable rewards", "GRPO"],
+    "偏好优化": ["preference optimization", "direct preference optimization", "DPO"],
+    "具身智能": ["embodied AI", "embodied intelligence"],
+    "具身": ["embodied AI", "embodied intelligence"],
+    "人形": ["humanoid", "humanoid robot"],
+    "四足": ["quadruped", "quadrupedal", "four-legged robot"],
+    "机器狗": ["robot dog", "robotic dog", "quadruped robot"],
+    "无人机": ["UAV", "unmanned aerial vehicle", "drone", "quadrotor"],
+    "多智能体": ["multi-agent", "multi agent", "multiagent"],
+    "递归自我改进": ["recursive self-improvement", "recursive self improvement", "RSI"],
+    "测试时扩展": ["test-time scaling", "inference-time scaling", "test-time compute"],
+    "视觉语言动作模型": ["vision-language-action", "VLA"],
+    "仿真到现实": ["sim-to-real", "simulation-to-reality"],
+    "扩散策略": ["diffusion policy"],
+    "全身控制": ["whole-body control"],
+    "机械臂": ["robotic arm", "manipulator"],
+    "灵巧操作": ["dexterous manipulation", "dexterous hand"],
+    "开源": ["open source", "open-source", "code release", "public code"]
+  }
+}

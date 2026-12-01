@@ -1,0 +1,117 @@
+{
+  "schema_version": "1.0",
+  "data_origin": "synthetic_offline_fixture",
+  "all_candidates": [
+    {
+      "work_id": "pilot-quadruped-jepa",
+      "title": "Action-Conditioned JEPA World Models for Quadruped Locomotion",
+      "abstract": "A joint embedding predictive architecture learns latent terrain dynamics from onboard video and proprioception. Receding-horizon planning is evaluated against a model-free controller across held-out terrain. Code: https://github.com/konghai-pilot-fixture/terrain-jepa. Weights: https://huggingface.co/konghai-pilot-fixture/terrain-jepa); dataset: https://huggingface.co/datasets/konghai-pilot-fixture/terrain-rollouts]",
+      "first_public_date": "2026-09-18",
+      "date_status": "verified",
+      "venue_track": "preprint",
+      "source_channel": "primary",
+      "matched_institutions": ["ETH Zurich"],
+      "matched_tracks": ["world_models", "robot_ai"],
+      "cross_track_count": 2,
+      "source_records": [
+        {"source": "arxiv", "first_public_date": "2026-09-18", "date_verified": true, "author_claimed_note": "Repository mirror: https://github.com/konghai-pilot-fixture/terrain-jepa/"}
+      ]
+    },
+    {
+      "work_id": "pilot-neurips-claim",
+      "title": "Verifier Disagreement as a Signal for GRPO Post-Training",
+      "abstract": "We study reinforcement learning with verifiable rewards in a language model and compare verifier-disagreement sampling against offline preference optimization. Code will be released soon.",
+      "first_public_date": "2026-10-03",
+      "date_status": "verified",
+      "venue_track": "preprint",
+      "venue_verified": false,
+      "source_channel": "expanded",
+      "matched_institutions": ["Allen Institute for AI"],
+      "matched_tracks": ["post_training_rsi"],
+      "cross_track_count": 1,
+      "source_records": [
+        {"source": "arxiv", "first_public_date": "2026-10-03", "date_verified": true, "comment": "Accepted to NeurIPS 2026"}
+      ]
+    },
+    {
+      "work_id": "pilot-corl-verified",
+      "title": "Sim-to-Real Transfer for Vision-Based UAV Docking",
+      "abstract": "We evaluate simulation-trained docking for unmanned aerial vehicles with held-out wind and lighting conditions. Hardware trials measure contact-free docking and recovery rates.",
+      "first_public_date": "2026-09-05",
+      "date_status": "verified",
+      "venue_track": "preprint",
+      "source_channel": "primary",
+      "matched_institutions": ["University of Zurich"],
+      "matched_tracks": ["robot_ai"],
+      "cross_track_count": 1,
+      "source_records": [
+        {"source": "arxiv", "first_public_date": "2026-09-05", "date_verified": true, "comment": "Project homepage: https://aerial-pilot.example.org/docking/"}
+      ]
+    },
+    {
+      "work_id": "pilot-agent-dataset",
+      "title": "Test-Time Scaling with Multi-Agent LLM Teams under a Shared Budget",
+      "abstract": "Language model agents allocate a common inference budget across proposal, verification, and revision. We compare performance against a single-agent search baseline at matched token budgets.",
+      "first_public_date": "2026-10-25",
+      "date_status": "verified",
+      "venue_track": "preprint",
+      "source_channel": "breakthrough",
+      "matched_institutions": [],
+      "matched_tracks": ["multi_agent"],
+      "cross_track_count": 1,
+      "source_records": [
+        {"source": "arxiv", "first_public_date": "2026-10-25", "date_verified": true, "comment": "Model weights: https://huggingface.co/konghai-pilot-fixture/agent-team. Trajectories and prompts: https://huggingface.co/datasets/konghai-pilot-fixture/team-traces."}
+      ]
+    },
+    {
+      "work_id": "pilot-preprint",
+      "title": "Calibrating Uncertainty in Latent World Models under Observation Shift",
+      "abstract": "We study whether latent dynamics uncertainty tracks prediction error when camera observations change. The preprint compares ensembles with a single-model calibration baseline.",
+      "first_public_date": "2026-11-02",
+      "date_status": "verified",
+      "venue_name": "CoRR",
+      "venue_track": "preprint",
+      "source_channel": "breakthrough",
+      "matched_institutions": [],
+      "matched_tracks": ["world_models"],
+      "cross_track_count": 1,
+      "source_records": [
+        {"source": "arxiv", "first_public_date": "2026-11-02", "date_verified": true, "source_uri": "https://arxiv.org/abs/2611.00000", "open_access_pdf": "https://arxiv.org/pdf/2611.00000"}
+      ]
+    }
+  ],
+  "all_date_unverified_candidates": [
+    {
+      "work_id": "pilot-date-unverified",
+      "title": "Multi-Agent Coordination via Selective Debate in Tool-Using Language Models",
+      "abstract": "An agent team shares tool calls selectively in multi-step analysis tasks and measures agreement without increasing the number of available calls.",
+      "first_public_date": null,
+      "date_status": "date_unverified",
+      "venue_name": "ICLR 2026",
+      "venue_status": "rejected_or_withdrawn",
+      "venue_verified": false,
+      "source_channel": "breakthrough",
+      "matched_institutions": [],
+      "matched_tracks": ["multi_agent"],
+      "cross_track_count": 1,
+      "source_records": [
+        {"source": "openreview", "first_public_date": null, "date_verified": false, "source_uri": "https://openreview.net/forum?id=konghai-pilot-withdrawn"}
+      ]
+    }
+  ],
+  "venue_verifications": {
+    "pilot-corl-verified": {
+      "mode": "verify-venue",
+      "status": "ok",
+      "venue_name": "2026 Conference on Robot Learning (CoRL)",
+      "venue_year": 2026,
+      "venue_track": "main",
+      "venue_verification_status": "official_verified_accepted",
+      "venue_verified": true,
+      "venue_sources": [
+        {"source": "openreview", "uri": "https://openreview.net/forum?id=konghai-pilot-corl-accepted", "venue_status": "official_verified_accepted"}
+      ],
+      "verified_at": "2026-11-25T08:00:00Z"
+    }
+  }
+}
