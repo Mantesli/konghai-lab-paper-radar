@@ -250,6 +250,20 @@ class RadarStore:
         ).fetchone()
         return json.loads(row[0]) if row else None
 
+    def load_latest_healthy_snapshot(self) -> dict | None:
+        """Return the newest snapshot containing verified papers, falling back to the latest snapshot."""
+        rows = self._connection.execute(
+            "SELECT payload FROM snapshots ORDER BY created_at DESC, rowid DESC LIMIT 20"
+        ).fetchall()
+        fallback = None
+        for (raw,) in rows:
+            payload = json.loads(raw)
+            if fallback is None:
+                fallback = payload
+            if payload.get("verified_papers"):
+                return payload
+        return fallback
+
     def close(self) -> None:
         self._connection.close()
 

@@ -600,5 +600,20 @@ def run_full_scan(
             if github_status.get("rate_limited"):
                 payload["quota_warnings"].append("GitHub 仓库统计触发限流，本次剩余请求已跳过。")
             _attach_signals(payload, hf_map, repo_stats_map, signal_date)
+        if not payload["verified_papers"]:
+            previous = store.load_latest_healthy_snapshot()
+            if previous and previous.get("verified_papers"):
+                preserved = dict(previous)
+                preserved["source_status_by_track"] = payload.get("source_status_by_track") or preserved.get("source_status_by_track")
+                preserved["degraded_scan_preserved_previous"] = True
+                warnings = list(preserved.get("warnings") or [])
+                notice = (
+                    f"主数据源本次临时异常导致 0 篇已核验论文，已自动保留上次健康快照"
+                    f"（共 {len(preserved['verified_papers'])} 篇），避免覆盖为空页面。"
+                )
+                if notice not in warnings:
+                    warnings.insert(0, notice)
+                preserved["warnings"] = warnings
+                return preserved
         store.save_snapshot(payload)
     return payload

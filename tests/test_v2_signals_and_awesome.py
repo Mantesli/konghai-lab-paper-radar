@@ -472,3 +472,55 @@ def test_api_signals_does_not_migrate_a_v1_snapshot(scratch_dir):
     original_bytes = db_path.read_bytes()
     assert client.get("/api/signals").json() == {"hf_trending": [], "rising_repos": [], "top_repos": []}
     assert db_path.read_bytes() == original_bytes
+
+
+def test_degraded_empty_scan_preserves_previous_healthy_snapshot(scratch_dir):
+    data_dir = scratch_dir / "data"
+    healthy = {
+        "schema_version": "1.0",
+        "brand": "空海Lab · 论文检索雷达",
+        "window": {"start": "2026-09-01", "end": "2026-12-01"},
+        "verified_papers": [{"work_id": "w1", "title": "Healthy Paper", "first_public_date": "2026-11-30"}],
+        "date_unverified_papers": [],
+        "warnings": [],
+    }
+    degraded_empty = {
+        "schema_version": "1.0",
+        "brand": "空海Lab · 论文检索雷达",
+        "window": {"start": "2026-09-02", "end": "2026-12-02"},
+        "verified_papers": [],
+        "date_unverified_papers": [{"work_id": "w2", "title": "Quarantined Paper"}],
+        "warnings": [],
+    }
+    with RadarStore(data_dir) as store:
+        store.save_snapshot(healthy)
+        store.save_snapshot(degraded_empty)
+        loaded = store.load_latest_healthy_snapshot()
+        assert loaded is not None
+        assert len(loaded["verified_papers"]) == 1
+        assert loaded["verified_papers"][0]["work_id"] == "w1"
+
+    # run_full_scan with degraded empty radar_payload must preserve healthy snapshot
+    preserved = pipeline.run_full_scan(
+        data_dir=data_dir,
+        radar_payload={"all_candidates": [], "all_date_unverified_candidates": [], "by_track": {}},
+        sync_awesome=False,
+        fetch_signals=False,
+        no_network=True,
+    )
+    assert preserved.get("degraded_scan_preserved_previous") is True
+    assert len(preserved["verified_papers"]) == 1
+    assert any("保留上次健康快照" in w for w in preserved.get("warnings", []))
+
+
+def test_awesome_title_hint_strips_malformed_markdown_and_dates():
+    md = """
+| Date | Title | Links |
+| --- | --- | --- |
+| arXiv 2024.02 | [[Paper]](https://arxiv.org/abs/2402.12345)[[Project]](https://example.org)[[Code]](https://github.com/org/repo) | |
+| 2024.03 | **Real Humanoid Policy Title** | [arXiv](https://arxiv.org/abs/2403.54321) |
+"""
+    parsed = awesome_sync.parse_awesome_readme(md, {"repo": "owner/list"})
+    by_id = {e["arxiv_id"]: e for e in parsed}
+    assert by_id["2402.12345"]["title_hint"] is None
+    assert by_id["2403.54321"]["title_hint"] == "Real Humanoid Policy Title"

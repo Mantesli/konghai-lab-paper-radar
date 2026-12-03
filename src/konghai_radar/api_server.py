@@ -53,11 +53,13 @@ def _load_current_index(data_dir: Path, dist_dir: Path) -> dict[str, Any] | None
     payload = None
     if (data_dir / "radar.sqlite3").is_file():
         with RadarStore(data_dir, read_only=True) as store:
-            payload = store.load_latest_snapshot()
-    if payload is None:
+            payload = store.load_latest_healthy_snapshot()
+    if payload is None or not payload.get("verified_papers"):
         static_index = dist_dir / "data" / "index.json"
         if static_index.is_file():
-            payload = json.loads(static_index.read_text(encoding="utf-8"))
+            static_payload = json.loads(static_index.read_text(encoding="utf-8"))
+            if static_payload.get("verified_papers") or payload is None:
+                payload = static_payload
     if payload is not None:
         pipeline.assert_no_score_fields(payload)
         check_no_credentials(payload)

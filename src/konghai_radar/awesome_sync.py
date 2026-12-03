@@ -5,6 +5,7 @@ from datetime import date
 from html import unescape
 import json
 import logging
+import os
 from pathlib import Path
 import re
 from urllib.error import HTTPError
@@ -102,6 +103,32 @@ def _readme_entries(markdown_text):
         yield section, (pending[1],), ()
 
 
+_JUNK_TITLE = re.compile(
+    r"^(?:arxiv[\s:.\-/]*\d{2,4}(?:[.\-/]\d{1,5})?|[\d./\-]+|v\d+|"
+    r"(?:paper|pdf|code|project|repo|demo|link|blog|video|slides|dataset|weights|model)(?:\s*/\s*(?:paper|pdf|code|project|repo|demo))*)$",
+    re.IGNORECASE,
+)
+
+
+def _clean_title_candidate(raw: str) -> str | None:
+    text = raw
+    # Strip markdown badges and inline links iteratively.
+    for _ in range(3):
+        next_text = _MARKDOWN_LINK.sub(r" \1 ", text)
+        if next_text == text:
+            break
+        text = next_text
+    text = _URL.sub("", _ARXIV_ENTRY.sub("", text))
+    text = re.sub(r"\s+", " ", text).strip(" \t*_:|<>[]()-\"'")
+    if not text or "[[" in text or "](" in text or "]]" in text:
+        return None
+    if len(text) < 4 or not any(char.isalpha() for char in text):
+        return None
+    if _LABEL.fullmatch(text) or _JUNK_TITLE.fullmatch(text):
+        return None
+    return text
+
+
 def _title_hint(cells):
     for cell in cells:
         if not cell:
@@ -109,12 +136,11 @@ def _title_hint(cells):
         text = cell.splitlines()[0]
         links = list(_MARKDOWN_LINK.finditer(text))
         prefix = text[:links[0].start()] if links else text
-        plain = _URL.sub("", _ARXIV_ENTRY.sub("", prefix))
-        # Skip counters, link labels, and numeric date columns.
-        for value in [plain, *(match[1] for match in links)]:
-            value = value.strip(" \t*_:|<>[]()-")
-            if value and any(char.isalpha() for char in value) and not _LABEL.fullmatch(value):
-                return value
+        candidates = [prefix, *(match[1] for match in links), text]
+        for raw in candidates:
+            cleaned = _clean_title_candidate(raw)
+            if cleaned:
+                return cleaned
     return None
 
 
@@ -187,6 +213,27 @@ def fetch_awesome_readme(repo: str, branches=_DEFAULT_BRANCHES, store=None,
             except ValueError:
                 _LOG.warning("Awesome README for %s failed cache credential validation", repo)
         return text
+
+    # Fallback: GitHub REST API /readme endpoint (more reliable than raw.githubusercontent.com).
+    api_headers = {
+        "Accept": "application/vnd.github.raw+json",
+        "User-Agent": "konghai-lab-paper-radar/0.2",
+    }
+    token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
+    if token:
+        api_headers["Authorization"] = f"Bearer {token}"
+    api_req = Request(f"https://api.github.com/repos/{repo}/readme", headers=api_headers)
+    try:
+        with urlopen(api_req, timeout=12) as response:
+            text = response.read().decode("utf-8-sig")
+        if store is not None:
+            try:
+                store.save_http_cache(cache_key, text, ttl_seconds=ttl_seconds)
+            except ValueError:
+                _LOG.warning("Awesome README for %s failed cache credential validation", repo)
+        return text
+    except (HTTPError, OSError, UnicodeError) as error:
+        _LOG.warning("Awesome README GitHub API fallback for %s failed (%s)", repo, type(error).__name__)
     return None
 
 
